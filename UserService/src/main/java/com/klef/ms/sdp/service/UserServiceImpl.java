@@ -17,6 +17,7 @@ import com.klef.ms.sdp.entity.User;
 import com.klef.ms.sdp.exception.ResourceNotFoundException;
 import com.klef.ms.sdp.exception.UnauthorizedException;
 import com.klef.ms.sdp.repository.UserRepository;
+import com.klef.ms.sdp.security.JwtUtil;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,13 +26,8 @@ import lombok.RequiredArgsConstructor;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository repository;
-
     private final PasswordEncoder passwordEncoder;
-
-
-    // =========================
-    // REGISTER USER
-    // =========================
+    private final JwtUtil jwtUtil;
 
     @Override
     public UserResponse saveUser(RegisterRequest request) {
@@ -39,7 +35,6 @@ public class UserServiceImpl implements UserService {
         try {
 
             if (repository.existsByEmail(request.getEmail())) {
-
                 throw new IllegalArgumentException(
                         "Email already registered");
             }
@@ -69,11 +64,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-
-    // =========================
-    // GET ALL USERS
-    // =========================
-
     @Override
     public List<UserResponse> getAllUsers() {
 
@@ -90,11 +80,6 @@ public class UserServiceImpl implements UserService {
                     "Error while fetching users: " + e.getMessage());
         }
     }
-
-
-    // =========================
-    // GET USER BY ID
-    // =========================
 
     @Override
     public UserResponse getUserById(Long id) {
@@ -123,11 +108,6 @@ public class UserServiceImpl implements UserService {
                             + e.getMessage());
         }
     }
-
-
-    // =========================
-    // UPDATE USER
-    // =========================
 
     @Override
     public UserResponse updateUser(
@@ -173,11 +153,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-
-    // =========================
-    // DELETE USER
-    // =========================
-
     @Override
     public void deleteUser(Long id) {
 
@@ -206,11 +181,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-
-    // =========================
-    // LOGIN
-    // =========================
-
     @Override
     public UserResponse userLogin(LoginRequest request) {
 
@@ -234,7 +204,20 @@ public class UserServiceImpl implements UserService {
                         "Invalid Email or Password");
             }
 
-            return mapToResponse(user);
+            UserDetails userDetails =
+                    loadUserByUsername(user.getEmail());
+
+            String token =
+                    jwtUtil.generateToken(userDetails);
+
+            return UserResponse.builder()
+                    .id(user.getId())
+                    .name(user.getName())
+                    .email(user.getEmail())
+                    .contact(user.getContact())
+                    .role(user.getRole().name())
+                    .token(token)
+                    .build();
 
         } catch (UnauthorizedException e) {
 
@@ -247,11 +230,6 @@ public class UserServiceImpl implements UserService {
                             + e.getMessage());
         }
     }
-
-
-    // =========================
-    // LOAD USER BY EMAIL
-    // =========================
 
     @Override
     public UserDetails loadUserByUsername(String username) {
@@ -285,11 +263,6 @@ public class UserServiceImpl implements UserService {
                             + e.getMessage());
         }
     }
-
-
-    // =========================
-    // MAP USER → RESPONSE
-    // =========================
 
     private UserResponse mapToResponse(User user) {
 
