@@ -23,9 +23,6 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> login(@RequestBody LoginRequest request) {
 
-        // Demo login for this standalone PaymentService.
-        // In the complete project, the separate Auth Service should authenticate
-        // the user and issue the JWT.
         if (request.username() == null || request.username().isBlank()
                 || request.password() == null || request.password().isBlank()) {
             return ResponseEntity.badRequest()

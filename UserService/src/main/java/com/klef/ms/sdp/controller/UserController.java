@@ -105,6 +105,6 @@ public class UserController {
         UserResponse response =
                 service.userLogin(request);
 
-        return ResponseEntity.ok(response); // 200
+        return ResponseEntity.ok(response);
     }
 }

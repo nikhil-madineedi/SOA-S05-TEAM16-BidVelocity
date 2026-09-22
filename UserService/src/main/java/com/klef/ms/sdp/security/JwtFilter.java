@@ -42,19 +42,15 @@ public class JwtFilter extends OncePerRequestFilter
                 || path.startsWith("/swagger-ui")
                 || path.startsWith("/v3/api-docs");
 
-        // Public endpoints
         if (isPublicEndpoint) {
             chain.doFilter(request, response);
             return;
         }
 
-        // Read Authorization header
-        
         String header = request.getHeader("Authorization");
 
         System.out.println("Authorization Header = " + header);
 
-        // Check Bearer token
         if (header == null || !header.startsWith("Bearer ")) 
         {
             sendErrorResponse(
@@ -70,29 +66,24 @@ public class JwtFilter extends OncePerRequestFilter
 
         try {
 
-            // Extract username/email from token
             String username = jwtUtil.extractUsername(token);
 
             System.out.println(
                     "Username from JWT = " + username
             );
 
-            // Check whether authentication already exists
             if (SecurityContextHolder
                     .getContext()
                     .getAuthentication() == null) {
 
-                // Load user from database
                 UserDetails userDetails =
                         service.loadUserByUsername(username);
 
-                // Validate JWT
                 if (userDetails != null
                         && jwtUtil.validateToken(
                                 token,
                                 userDetails)) {
 
-                    // Create authentication object
                     UsernamePasswordAuthenticationToken
                             authToken =
                             new UsernamePasswordAuthenticationToken(
@@ -101,13 +92,11 @@ public class JwtFilter extends OncePerRequestFilter
                                     userDetails.getAuthorities()
                             );
 
-                    // Add request details
                     authToken.setDetails(
                             new WebAuthenticationDetailsSource()
                                     .buildDetails(request)
                     );
 
-                    // Store authentication
                     SecurityContextHolder
                             .getContext()
                             .setAuthentication(authToken);
@@ -139,7 +128,6 @@ public class JwtFilter extends OncePerRequestFilter
             return;
         }
 
-        // Continue request
         chain.doFilter(request, response);
     }
 

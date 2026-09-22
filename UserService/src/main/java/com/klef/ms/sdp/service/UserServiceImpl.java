@@ -31,241 +31,96 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponse saveUser(RegisterRequest request) {
-
-        try {
-
-            if (repository.existsByEmail(request.getEmail())) {
-                throw new IllegalArgumentException(
-                        "Email already registered");
-            }
-
-            User user = User.builder()
-                    .name(request.getName())
-                    .email(request.getEmail())
-                    .password(
-                            passwordEncoder.encode(
-                                    request.getPassword()))
-                    .contact(request.getContact())
-                    .role(Role.CUSTOMER)
-                    .build();
-
-            User savedUser = repository.save(user);
-
-            return mapToResponse(savedUser);
-
-        } catch (IllegalArgumentException e) {
-
-            throw e;
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error while saving user: " + e.getMessage());
+        if (repository.existsByEmail(request.getEmail())) {
+            throw new IllegalArgumentException("Email already registered");
         }
+
+        User user = User.builder()
+                .name(request.getName())
+                .email(request.getEmail())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .contact(request.getContact())
+                .role(Role.CUSTOMER)
+                .build();
+
+        User savedUser = repository.save(user);
+        return mapToResponse(savedUser);
     }
 
     @Override
     public List<UserResponse> getAllUsers() {
-
-        try {
-
-            return repository.findAll()
-                    .stream()
-                    .map(this::mapToResponse)
-                    .collect(Collectors.toList());
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error while fetching users: " + e.getMessage());
-        }
+        return repository.findAll()
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
     }
 
     @Override
     public UserResponse getUserById(Long id) {
-
-        try {
-
-            User user = repository.findById(id)
-                    .orElse(null);
-
-            if (user == null) {
-
-                throw new ResourceNotFoundException(
-                        "User not found with id: " + id);
-            }
-
-            return mapToResponse(user);
-
-        } catch (ResourceNotFoundException e) {
-
-            throw e;
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error while fetching user: "
-                            + e.getMessage());
-        }
+        User user = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+        return mapToResponse(user);
     }
 
     @Override
-    public UserResponse updateUser(
-            Long id,
-            RegisterRequest request) {
+    public UserResponse updateUser(Long id, RegisterRequest request) {
+        User user = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
 
-        try {
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setContact(request.getContact());
 
-            User user = repository.findById(id)
-                    .orElse(null);
-
-            if (user == null) {
-
-                throw new ResourceNotFoundException(
-                        "User not found with id: " + id);
-            }
-
-            user.setName(request.getName());
-            user.setEmail(request.getEmail());
-            user.setContact(request.getContact());
-
-            if (request.getPassword() != null
-                    && !request.getPassword().isBlank()) {
-
-                user.setPassword(
-                        passwordEncoder.encode(
-                                request.getPassword()));
-            }
-
-            User updatedUser = repository.save(user);
-
-            return mapToResponse(updatedUser);
-
-        } catch (ResourceNotFoundException e) {
-
-            throw e;
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error while updating user: "
-                            + e.getMessage());
+        if (request.getPassword() != null && !request.getPassword().isBlank()) {
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
         }
+
+        User updatedUser = repository.save(user);
+        return mapToResponse(updatedUser);
     }
 
     @Override
     public void deleteUser(Long id) {
-
-        try {
-
-            User user = repository.findById(id)
-                    .orElse(null);
-
-            if (user == null) {
-
-                throw new ResourceNotFoundException(
-                        "User not found with id: " + id);
-            }
-
-            repository.delete(user);
-
-        } catch (ResourceNotFoundException e) {
-
-            throw e;
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error while deleting user: "
-                            + e.getMessage());
-        }
+        User user = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+        repository.delete(user);
     }
 
     @Override
     public UserResponse userLogin(LoginRequest request) {
+        User user = repository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new UnauthorizedException("Invalid Email or Password"));
 
-        try {
-
-            User user = repository
-                    .findByEmail(request.getEmail())
-                    .orElse(null);
-
-            if (user == null) {
-
-                throw new UnauthorizedException(
-                        "Invalid Email or Password");
-            }
-
-            if (!passwordEncoder.matches(
-                    request.getPassword(),
-                    user.getPassword())) {
-
-                throw new UnauthorizedException(
-                        "Invalid Email or Password");
-            }
-
-            UserDetails userDetails =
-                    loadUserByUsername(user.getEmail());
-
-            String token =
-                    jwtUtil.generateToken(userDetails);
-
-            return UserResponse.builder()
-                    .id(user.getId())
-                    .name(user.getName())
-                    .email(user.getEmail())
-                    .contact(user.getContact())
-                    .role(user.getRole().name())
-                    .token(token)
-                    .build();
-
-        } catch (UnauthorizedException e) {
-
-            throw e;
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error while logging in: "
-                            + e.getMessage());
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new UnauthorizedException("Invalid Email or Password");
         }
+
+        UserDetails userDetails = loadUserByUsername(user.getEmail());
+        String token = jwtUtil.generateToken(userDetails);
+
+        return UserResponse.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .contact(user.getContact())
+                .role(user.getRole().name())
+                .token(token)
+                .build();
     }
 
     @Override
     public UserDetails loadUserByUsername(String username) {
+        User user = repository.findByEmail(username)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + username));
 
-        try {
-
-            User user = repository
-                    .findByEmail(username)
-                    .orElseThrow(() ->
-                            new UsernameNotFoundException(
-                                    "User not found with email: "
-                                            + username));
-
-            return org.springframework.security.core.userdetails.User
-                    .withUsername(user.getEmail())
-                    .password(user.getPassword())
-                    .authorities(
-                            new SimpleGrantedAuthority(
-                                    "ROLE_" +
-                                    user.getRole().name()))
-                    .build();
-
-        } catch (UsernameNotFoundException e) {
-
-            throw e;
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error while loading user: "
-                            + e.getMessage());
-        }
+        return org.springframework.security.core.userdetails.User
+                .withUsername(user.getEmail())
+                .password(user.getPassword())
+                .authorities(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
+                .build();
     }
 
     private UserResponse mapToResponse(User user) {
-
         return UserResponse.builder()
                 .id(user.getId())
                 .name(user.getName())

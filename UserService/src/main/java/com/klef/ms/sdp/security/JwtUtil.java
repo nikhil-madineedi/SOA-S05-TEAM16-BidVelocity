@@ -19,10 +19,9 @@ public class JwtUtil
     @Value("${jwt.secret}")
     private String SECRET;
 
-        @Value("${jwt.expiration}")
-        private long expiration;
+    @Value("${jwt.expiration}")
+    private long expiration;
 
-    // Generate JWT
     public String generateToken(UserDetails userDetails) 
     {
         String role = userDetails.getAuthorities()
@@ -42,13 +41,11 @@ public class JwtUtil
                 .compact();
     }
 
-    // Extract username/email
     public String extractUsername(String token) 
     {
         return getClaims(token).getSubject();
     }
 
-    // Validate JWT
     public boolean validateToken(
             String token,
             UserDetails userDetails) 
@@ -59,7 +56,6 @@ public class JwtUtil
                 && !isTokenExpired(token);
     }
 
-    // Check expiration
     private boolean isTokenExpired(String token) 
     {
         return getClaims(token)
@@ -67,7 +63,6 @@ public class JwtUtil
                 .before(new Date());
     }
 
-    // Extract claims
     private Claims getClaims(String token) 
     {
         return Jwts.parserBuilder()
@@ -78,7 +73,6 @@ public class JwtUtil
                 .getBody();
     }
 
-    // Create signing key
     private Key getSigningKey() 
     {
         return Keys.hmacShaKeyFor(
