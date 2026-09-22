@@ -7,6 +7,9 @@
 # Maven
 target/
 
+# Eclipse generated files
+bin/
+
 # IntelliJ
 .idea/
 *.iml
