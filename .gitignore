@@ -1,14 +1,17 @@
+# Configuration files
+**/src/main/resources/application.properties
+
+# Environment variables
+.env
+
+# Maven
+**/target/
+
 # Eclipse
 .metadata/
 .classpath
 .project
 .settings/
-
-# Maven
-target/
-
-# Eclipse generated files
-bin/
 
 # IntelliJ
 .idea/
@@ -17,5 +20,5 @@ bin/
 # Logs
 *.log
 
-# Environment / secrets
-.env
+# Eclipse generated files
+.factorypath
