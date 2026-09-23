@@ -1,5 +1,4 @@
-# Configuration files
-**/src/main/resources/application.properties
+
 
 # Environment variables
 .env
