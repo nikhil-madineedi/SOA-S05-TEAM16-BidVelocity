@@ -40,7 +40,7 @@ public class UserServiceImpl implements UserService {
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .contact(request.getContact())
-                .role(Role.CUSTOMER)
+                .role(request.getRole())
                 .build();
 
         User savedUser = repository.save(user);
@@ -89,14 +89,19 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserResponse userLogin(LoginRequest request) {
         User user = repository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new UnauthorizedException("Invalid Email or Password"));
+                .orElseThrow(() ->
+                        new UnauthorizedException(
+                                "Invalid Email or Password"));
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new UnauthorizedException("Invalid Email or Password");
+        if (!passwordEncoder.matches(
+                request.getPassword(),
+                user.getPassword())) {
+
+            throw new UnauthorizedException(
+                    "Invalid Email or Password");
         }
 
-        UserDetails userDetails = loadUserByUsername(user.getEmail());
-        String token = jwtUtil.generateToken(userDetails);
+        String token = jwtUtil.generateToken(user);
 
         return UserResponse.builder()
                 .id(user.getId())

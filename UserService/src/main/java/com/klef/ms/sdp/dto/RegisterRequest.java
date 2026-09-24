@@ -8,11 +8,15 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import com.klef.ms.sdp.entity.Role;
+
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class RegisterRequest {
+	
+	
 
     @NotBlank(message = "Name is required")
     private String name;
@@ -23,6 +27,7 @@ public class RegisterRequest {
 
     @NotBlank(message = "Password is required")
     private String password;
+    
 
     @NotBlank(message = "Contact is required")
     @Pattern(
@@ -30,4 +35,9 @@ public class RegisterRequest {
         message = "Invalid Contact Number"
     )
     private String contact;
+    
+    
+    private Role role;
+    
+    
 }

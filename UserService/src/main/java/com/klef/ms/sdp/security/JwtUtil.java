@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
+import com.klef.ms.sdp.entity.User;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -22,28 +24,35 @@ public class JwtUtil
     @Value("${jwt.expiration}")
     private long expiration;
 
-    public String generateToken(UserDetails userDetails) 
+    public String generateToken(User user) 
     {
-        String role = userDetails.getAuthorities()
-                .iterator()
-                .next()
-                .getAuthority();
+        String role = "ROLE_" + user.getRole().name();
 
         return Jwts.builder()
-                .setSubject(userDetails.getUsername())
+                .setSubject(user.getEmail())
+                .claim("userId", user.getId())
                 .claim("role", role)
                 .setIssuedAt(new Date())
                 .setExpiration(
                         new Date(System.currentTimeMillis() + expiration)
                 )
                 .setId(UUID.randomUUID().toString())
-                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
+                .signWith(
+                        getSigningKey(),
+                        SignatureAlgorithm.HS256
+                )
                 .compact();
     }
 
     public String extractUsername(String token) 
     {
         return getClaims(token).getSubject();
+    }
+
+    public Long extractUserId(String token)
+    {
+        return getClaims(token)
+                .get("userId", Long.class);
     }
 
     public boolean validateToken(
@@ -61,6 +70,11 @@ public class JwtUtil
         return getClaims(token)
                 .getExpiration()
                 .before(new Date());
+    }
+
+    public Claims getClaimsFromToken(String token)
+    {
+        return getClaims(token);
     }
 
     private Claims getClaims(String token) 

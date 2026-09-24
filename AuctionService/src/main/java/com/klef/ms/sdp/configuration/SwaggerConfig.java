@@ -32,7 +32,7 @@ public class SwaggerConfig
                 .components(new Components().addSecuritySchemes("bearerAuth", securityScheme))
                 .security(List.of(securityRequirement))
                 .info(new Info()
-                        .title("User Service API")
+                        .title("Auction Service API")
                         .version("1.0")
                         .description("REST API Documentation")
                         .contact(new Contact()

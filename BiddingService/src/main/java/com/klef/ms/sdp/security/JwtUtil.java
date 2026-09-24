@@ -4,6 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -20,19 +21,10 @@ public class JwtUtil
     @Value("${jwt.expiration}")
     private long expiration;
 
-    public String generateToken(Long userId)
+    public Long extractUserId(String token)
     {
-        return Jwts.builder()
-                .setSubject(userId.toString())
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + expiration))
-                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
-                .compact();
-    }
-
-    public String extractUserId(String token)
-    {
-        return extractClaims(token).getSubject();
+        return extractClaims(token)
+                .get("userId", Long.class);
     }
 
     public boolean validateToken(String token)
@@ -50,14 +42,18 @@ public class JwtUtil
 
     private Claims extractClaims(String token)
     {
-        return Jwts.parser()
+        return Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
+                .setAllowedClockSkewSeconds(30)
+                .build()
                 .parseClaimsJws(token)
                 .getBody();
     }
 
     private Key getSigningKey()
     {
-        return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        return Keys.hmacShaKeyFor(
+                secret.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }

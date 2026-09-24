@@ -1,5 +1,3 @@
-
-
 # Environment variables
 .env
 
@@ -12,12 +10,12 @@
 .project
 .settings/
 
+# Eclipse generated files
+.factorypath
+
 # IntelliJ
 .idea/
 *.iml
 
 # Logs
 *.log
-
-# Eclipse generated files
-.factorypath

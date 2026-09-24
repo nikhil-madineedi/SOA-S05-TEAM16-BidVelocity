@@ -27,6 +27,8 @@ public class SecurityConfig
                 .requestMatchers("/test-auth/**").permitAll()
                 .requestMatchers("/swagger-ui/**").permitAll()
                 .requestMatchers("/v3/api-docs/**").permitAll()
+                .requestMatchers( "/actuator/health").permitAll()
+                .requestMatchers("/actuator/info").permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);

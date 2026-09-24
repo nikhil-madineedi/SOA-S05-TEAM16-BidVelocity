@@ -41,7 +41,6 @@ public class BidServiceImpl implements BidService
 
         return convertToResponse(savedBid);
     }
-
     @Override
     public BidResponse getBidById(Long bidId)
     {

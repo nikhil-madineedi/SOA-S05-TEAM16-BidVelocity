@@ -34,6 +34,8 @@ public class JwtFilter extends OncePerRequestFilter
         boolean isPublicEndpoint =
                 path.equals("/auction/")
                 || path.equals("/auction/test")
+                || path.equals("/actuator/health")
+                || path.equals("/actuator/info")
                 || path.startsWith("/swagger-ui")
                 || path.startsWith("/v3/api-docs");
 

@@ -42,14 +42,16 @@ public class SecurityConfig
 
             .authorizeHttpRequests(auth -> auth
 
-                .requestMatchers(
-                    "/user/",
-                    "/user/test",
-                    "/user/add",
-                    "/user/login",
-                    "/swagger-ui/**",
-                    "/v3/api-docs/**"
-                ).permitAll()
+            		.requestMatchers(
+            			    "/user/",
+            			    "/user/test",
+            			    "/user/add",
+            			    "/user/login",
+            			    "/swagger-ui/**",
+            			    "/v3/api-docs/**",
+            			    "/actuator/health",
+            			    "/actuator/info"
+            			).permitAll()
                                    
                 .anyRequest().authenticated()
             )
