@@ -34,6 +34,7 @@ public class SecurityConfig
                 .requestMatchers(
                     "/auction/",
                     "/auction/test",
+                    "/auction/close/**",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
                     "/actuator/health",

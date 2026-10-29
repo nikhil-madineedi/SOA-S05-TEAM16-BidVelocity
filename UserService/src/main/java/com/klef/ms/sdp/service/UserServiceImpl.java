@@ -1,5 +1,6 @@
 package com.klef.ms.sdp.service;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -9,9 +10,12 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.klef.ms.sdp.client.AuctionServiceClient;
+import com.klef.ms.sdp.dto.AuctionResponse;
 import com.klef.ms.sdp.dto.LoginRequest;
 import com.klef.ms.sdp.dto.RegisterRequest;
 import com.klef.ms.sdp.dto.UserResponse;
+import com.klef.ms.sdp.dto.UserWithAuctionsResponse;
 import com.klef.ms.sdp.entity.Role;
 import com.klef.ms.sdp.entity.User;
 import com.klef.ms.sdp.exception.ResourceNotFoundException;
@@ -19,6 +23,7 @@ import com.klef.ms.sdp.exception.UnauthorizedException;
 import com.klef.ms.sdp.repository.UserRepository;
 import com.klef.ms.sdp.security.JwtUtil;
 
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -28,11 +33,15 @@ public class UserServiceImpl implements UserService {
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final AuctionServiceClient auctionServiceClient;
 
     @Override
     public UserResponse saveUser(RegisterRequest request) {
         if (repository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException("Email already registered");
+        }
+        if (repository.existsByContact(request.getContact())) {
+            throw new IllegalArgumentException("Contact number already registered");
         }
 
         User user = User.builder()
@@ -122,6 +131,42 @@ public class UserServiceImpl implements UserService {
                 .withUsername(user.getEmail())
                 .password(user.getPassword())
                 .authorities(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
+                .build();
+    }
+
+    @Override
+    @CircuitBreaker(name = "auctionServiceBreaker", fallbackMethod = "getAuctionDetailsFallback")
+    public UserWithAuctionsResponse getUserWithAuctions(Long id, String authHeader) {
+        User user = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+
+        List<AuctionResponse> auctions = auctionServiceClient.getAuctionsByCreator(id, authHeader);
+
+        return UserWithAuctionsResponse.builder()
+                .userId(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .contact(user.getContact())
+                .role(user.getRole().name())
+                .auctions(auctions != null ? auctions : Collections.emptyList())
+                .serviceStatus("AUCTION_SERVICE_AVAILABLE")
+                .message("User profile and auctions retrieved successfully.")
+                .build();
+    }
+
+    public UserWithAuctionsResponse getAuctionDetailsFallback(Long id, String authHeader, Throwable t) {
+        User user = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+
+        return UserWithAuctionsResponse.builder()
+                .userId(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .contact(user.getContact())
+                .role(user.getRole().name())
+                .auctions(Collections.emptyList())
+                .serviceStatus("FALLBACK_AUCTION_SERVICE_UNAVAILABLE")
+                .message("Auction service is currently unavailable. Circuit breaker fallback activated: " + (t != null ? t.getMessage() : "Downstream unavailable"))
                 .build();
     }
 

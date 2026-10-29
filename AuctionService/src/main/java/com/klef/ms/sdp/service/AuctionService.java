@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.klef.ms.sdp.dto.AuctionRequest;
 import com.klef.ms.sdp.dto.AuctionResponse;
+import com.klef.ms.sdp.dto.AuctionWithCreatorResponse;
 
 public interface AuctionService 
 {
@@ -21,5 +22,9 @@ public interface AuctionService
     AuctionResponse startAuction(Long id);
 
     AuctionResponse closeAuction(Long id);
+
+    AuctionWithCreatorResponse getAuctionWithCreator(Long id, String authHeader);
+
+    List<AuctionResponse> getAuctionsByCreator(Long creatorId);
 
 }

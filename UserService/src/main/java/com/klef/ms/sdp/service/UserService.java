@@ -7,6 +7,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import com.klef.ms.sdp.dto.LoginRequest;
 import com.klef.ms.sdp.dto.RegisterRequest;
 import com.klef.ms.sdp.dto.UserResponse;
+import com.klef.ms.sdp.dto.UserWithAuctionsResponse;
 
 public interface UserService {
 
@@ -23,4 +24,6 @@ public interface UserService {
     UserResponse userLogin(LoginRequest request);
 
     UserDetails loadUserByUsername(String username);
+
+    UserWithAuctionsResponse getUserWithAuctions(Long id, String authHeader);
 }

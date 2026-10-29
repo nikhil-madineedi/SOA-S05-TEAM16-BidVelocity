@@ -13,23 +13,26 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.klef.ms.sdp.dto.AuctionRequest;
 import com.klef.ms.sdp.dto.AuctionResponse;
+import com.klef.ms.sdp.dto.AuctionWithCreatorResponse;
 import com.klef.ms.sdp.service.AuctionService;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @Validated
 @RequestMapping("/auction")
 @CrossOrigin("*")
+@RequiredArgsConstructor
 public class AuctionController 
 {
-    @Autowired
-    private AuctionService service;
+    private final AuctionService service;
 
     @GetMapping("/")
     public String home() 
@@ -65,6 +68,23 @@ public class AuctionController
     {
         return ResponseEntity.ok(
                 service.getAuctionById(id));
+    }
+
+    @GetMapping({"/display-with-creator/{id}", "/{id}/details-with-creator"})
+    public ResponseEntity<AuctionWithCreatorResponse> getAuctionWithCreator(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) 
+    {
+        return ResponseEntity.ok(
+                service.getAuctionWithCreator(id, authHeader));
+    }
+
+    @GetMapping("/creator/{userId}")
+    public ResponseEntity<List<AuctionResponse>> getAuctionsByCreator(
+            @PathVariable Long userId) 
+    {
+        return ResponseEntity.ok(
+                service.getAuctionsByCreator(userId));
     }
 
     @PutMapping("/update/{id}")
