@@ -2,9 +2,17 @@ package com.klef.ms.sdp.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import lombok.Data;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
-@Data
+@Getter
+@Setter
+@ToString(exclude = "password")
+@NoArgsConstructor
+@AllArgsConstructor
 public class LoginRequest {
 
     @Email(message = "Invalid Email")

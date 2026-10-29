@@ -2,7 +2,6 @@ package com.klef.ms.sdp.controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,13 +15,14 @@ import com.klef.ms.sdp.dto.BidResponse;
 import com.klef.ms.sdp.service.BidService;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/bid")
+@RequiredArgsConstructor
 public class BidController
 {
-    @Autowired
-    private BidService bidService;
+    private final BidService bidService;
 
     @GetMapping("/test")
     public String test()

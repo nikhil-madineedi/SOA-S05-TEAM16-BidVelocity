@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -15,11 +14,13 @@ import com.klef.ms.sdp.entity.Bid;
 import com.klef.ms.sdp.exception.ResourceNotFoundException;
 import com.klef.ms.sdp.repository.BidRepository;
 
+import lombok.RequiredArgsConstructor;
+
 @Service
+@RequiredArgsConstructor
 public class BidServiceImpl implements BidService
 {
-    @Autowired
-    private BidRepository bidRepository;
+    private final BidRepository bidRepository;
 
     @Override
     public BidResponse addBid(BidRequest bidRequest)

@@ -14,24 +14,27 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.klef.ms.sdp.dto.LoginRequest;
 import com.klef.ms.sdp.dto.RegisterRequest;
 import com.klef.ms.sdp.dto.UserResponse;
+import com.klef.ms.sdp.dto.UserWithAuctionsResponse;
 import com.klef.ms.sdp.service.UserService;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @Validated
 @RequestMapping("/user")
 @CrossOrigin("*") 
+@RequiredArgsConstructor
 public class UserController {
 
-    @Autowired
-    private UserService service;
+    private final UserService service;
 
 
     @GetMapping("/")
@@ -72,6 +75,16 @@ public class UserController {
 
         return ResponseEntity.ok(
                 service.getUserById(id));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
+    @GetMapping({"/display-with-auctions/{id}", "/auctions/{id}"})
+    public ResponseEntity<UserWithAuctionsResponse> getUserWithAuctions(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+
+        return ResponseEntity.ok(
+                service.getUserWithAuctions(id, authHeader));
     }
 
 
