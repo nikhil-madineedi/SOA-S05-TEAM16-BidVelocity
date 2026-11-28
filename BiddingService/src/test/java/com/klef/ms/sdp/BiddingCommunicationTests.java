@@ -1,15 +1,17 @@
-package com.klef.ms.sdp;
+dpackage com.klef.ms.sdp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -21,26 +23,29 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.openfeign.FeignClientBuilder;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.klef.ms.sdp.client.UserServiceClient;
-import com.klef.ms.sdp.dto.UserResponse;
-import com.klef.ms.sdp.entity.Auction;
-import com.klef.ms.sdp.entity.AuctionStatus;
-import com.klef.ms.sdp.repository.AuctionRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klef.ms.sdp.client.AuctionServiceClient;
+import com.klef.ms.sdp.dto.AuctionResponse;
+import com.klef.ms.sdp.dto.BidRequest;
+import com.klef.ms.sdp.repository.BidRepository;
 import com.sun.net.httpserver.HttpServer;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 
 @SpringBootTest
 @Transactional
-class AuctionServiceContractTests {
+class BiddingCommunicationTests {
 
     private MockMvc mockMvc;
 
@@ -51,7 +56,16 @@ class AuctionServiceContractTests {
     private ApplicationContext applicationContext;
 
     @Autowired
-    private AuctionRepository auctionRepository;
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private BidRepository bidRepository;
+
+    @Autowired
+    private CircuitBreakerRegistry circuitBreakerRegistry;
+
+    @MockitoBean
+    private AuctionServiceClient auctionServiceClient;
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -62,14 +76,15 @@ class AuctionServiceContractTests {
                 .webAppContextSetup(webApplicationContext)
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
-        auctionRepository.deleteAll();
+        bidRepository.deleteAll();
+        circuitBreakerRegistry.circuitBreaker("auctionServiceBreaker").reset();
     }
 
     private String generateToken() {
         long now = System.currentTimeMillis();
         return Jwts.builder()
-                .setSubject("contract@example.com")
-                .claim("userId", 1L)
+                .setSubject("bidder@example.com")
+                .claim("userId", 25L)
                 .claim("role", "ROLE_CUSTOMER")
                 .setIssuedAt(new Date(now))
                 .setExpiration(new Date(now + 300_000L))
@@ -78,53 +93,43 @@ class AuctionServiceContractTests {
     }
 
     @Test
-    @DisplayName("Producer Contract: GET /auction/creator/{userId} & PUT /auction/close/{id} match consumer expectations")
-    void verifyAuctionProducerContracts() throws Exception {
-        Auction saved = auctionRepository.save(Auction.builder()
-                .itemName("Contract Item")
-                .description("Contract Desc")
-                .startingPrice(750.0)
-                .startTime(LocalDateTime.now())
-                .endTime(LocalDateTime.now().plusDays(1))
-                .status(AuctionStatus.ACTIVE)
-                .createdBy(7L)
-                .build());
-
+    @DisplayName("BiddingService -> AuctionService: Feign Contract and Circuit Breaker Fallback")
+    void biddingToAuctionCommunicationAndContract() throws Exception {
         String token = generateToken();
 
-        mockMvc.perform(get("/auction/creator/7")
+        when(auctionServiceClient.getAuctionById(eq(202L), any()))
+                .thenThrow(new RuntimeException("Connection refused"));
+
+        mockMvc.perform(post("/bid/add")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BidRequest(202L, 500.0))))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value(
+                        "Auction service is currently unavailable to validate auction 202. Circuit breaker fallback activated."));
+
+        mockMvc.perform(get("/bid/auction-with-bids/202")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(saved.getId()))
-                .andExpect(jsonPath("$[0].itemName").value("Contract Item"))
-                .andExpect(jsonPath("$[0].startingPrice").value(750.0))
-                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
-                .andExpect(jsonPath("$[0].createdBy").value(7));
+                .andExpect(jsonPath("$.serviceStatus").value("FALLBACK_AUCTION_SERVICE_UNAVAILABLE"));
 
-        mockMvc.perform(put("/auction/close/" + saved.getId())
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(saved.getId()))
-                .andExpect(jsonPath("$.status").value("CLOSED"));
-    }
-
-    @Test
-    @DisplayName("Consumer Contract: UserServiceClient deserializes GET /user/display/{id} with Authorization header")
-    void verifyUserServiceClientConsumerContract() throws Exception {
         AtomicReference<String> capturedAuth = new AtomicReference<>();
         AtomicReference<String> capturedPath = new AtomicReference<>();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
-        server.createContext("/user/display/", exchange -> {
+        server.createContext("/auction/display/", exchange -> {
             capturedPath.set(exchange.getRequestURI().getPath());
             capturedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
             String payload = """
                     {
-                      "id": 9,
-                      "name": "Rahul",
-                      "email": "rahul@example.com",
-                      "contact": "9876543210",
-                      "role": "CUSTOMER"
+                      "id": 50,
+                      "itemName": "Mac Studio",
+                      "description": "M2 Ultra",
+                      "startingPrice": 2000.0,
+                      "startTime": "2026-11-28T10:00:00",
+                      "endTime": "2026-12-02T10:00:00",
+                      "status": "ACTIVE",
+                      "createdBy": 3
                     }
                     """;
             byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
@@ -137,19 +142,16 @@ class AuctionServiceContractTests {
         server.start();
 
         try {
-            int port = server.getAddress().getPort();
-            UserServiceClient client = new FeignClientBuilder(applicationContext)
-                    .forType(UserServiceClient.class, "user-service")
-                    .url("http://localhost:" + port)
+            AuctionServiceClient contractClient = new FeignClientBuilder(applicationContext)
+                    .forType(AuctionServiceClient.class, "auction-service")
+                    .url("http://localhost:" + server.getAddress().getPort())
                     .build();
 
-            UserResponse user = client.getUserById(9L, "Bearer test-token-123");
+            AuctionResponse auction = contractClient.getAuctionById(50L, "Bearer bid-contract-jwt");
 
-            assertThat(capturedPath.get()).isEqualTo("/user/display/9");
-            assertThat(capturedAuth.get()).isEqualTo("Bearer test-token-123");
-            assertThat(user.getId()).isEqualTo(9L);
-            assertThat(user.getName()).isEqualTo("Rahul");
-            assertThat(user.getRole()).isEqualTo("CUSTOMER");
+            assertThat(capturedPath.get()).isEqualTo("/auction/display/50");
+            assertThat(capturedAuth.get()).isEqualTo("Bearer bid-contract-jwt");
+            assertThat(auction.getStatus()).isEqualTo("ACTIVE");
         } finally {
             server.stop(0);
         }

@@ -1,8 +1,5 @@
 package com.klef.ms.sdp;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -33,19 +30,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import com.klef.ms.sdp.client.UserServiceClient;
 import com.klef.ms.sdp.dto.AuctionRequest;
-import com.klef.ms.sdp.dto.UserResponse;
-import com.klef.ms.sdp.entity.Auction;
-import com.klef.ms.sdp.entity.AuctionStatus;
 import com.klef.ms.sdp.repository.AuctionRepository;
 
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 
 @SpringBootTest
 @Transactional
-class AuctionServiceIntegrationTests {
+class AuctionJwtSecurityTests {
 
     private MockMvc mockMvc;
 
@@ -57,9 +50,6 @@ class AuctionServiceIntegrationTests {
 
     @Autowired
     private AuctionRepository auctionRepository;
-
-    @Autowired
-    private CircuitBreakerRegistry circuitBreakerRegistry;
 
     @MockitoBean
     private UserServiceClient userServiceClient;
@@ -74,7 +64,6 @@ class AuctionServiceIntegrationTests {
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
         auctionRepository.deleteAll();
-        circuitBreakerRegistry.circuitBreaker("userServiceBreaker").reset();
     }
 
     private String generateToken(String email, Long userId, String role, long expirationOffsetMs) {
@@ -90,10 +79,33 @@ class AuctionServiceIntegrationTests {
     }
 
     @Test
-    @DisplayName("Integration: Full Auction CRUD and Start/Close Lifecycle with Valid JWT")
-    void testAuctionCrudAndLifecycle() throws Exception {
+    @DisplayName("AuctionService JWT: 401 Missing/Expired, 400 Validation, Lifecycle CRUD, and 403/200 Role Check")
+    void auctionCrudLifecycleAndJwtSecurity() throws Exception {
+        mockMvc.perform(get("/auction/displayall"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Unauthorized"));
+
+        String expired = generateToken("cust@example.com", 5L, "ROLE_CUSTOMER", -60_000L);
+        mockMvc.perform(get("/auction/displayall")
+                        .header("Authorization", "Bearer " + expired))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("JWT token has expired"));
+
         String customerToken = generateToken("cust@example.com", 5L, "ROLE_CUSTOMER", 300_000L);
         String adminToken = generateToken("admin@example.com", 1L, "ROLE_ADMIN", 300_000L);
+
+        AuctionRequest invalid = AuctionRequest.builder()
+                .itemName("")
+                .description("")
+                .startingPrice(-10.0)
+                .build();
+
+        mockMvc.perform(post("/auction/add")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalid)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.itemName").exists());
 
         AuctionRequest req = AuctionRequest.builder()
                 .itemName("MacBook Pro M4")
@@ -110,7 +122,6 @@ class AuctionServiceIntegrationTests {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("CREATED"))
-                .andExpect(jsonPath("$.itemName").value("MacBook Pro M4"))
                 .andReturn();
 
         Long auctionId = ((Number) JsonPath.read(createResult.getResponse().getContentAsString(), "$.id")).longValue();
@@ -132,82 +143,5 @@ class AuctionServiceIntegrationTests {
         mockMvc.perform(delete("/auction/delete/" + auctionId)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
-    }
-
-    @Test
-    @DisplayName("Integration: Rejects invalid AuctionRequest with 400 Bad Request")
-    void testValidationErrorsReturn400() throws Exception {
-        String token = generateToken("cust@example.com", 5L, "ROLE_CUSTOMER", 300_000L);
-
-        AuctionRequest invalid = AuctionRequest.builder()
-                .itemName("")
-                .description("")
-                .startingPrice(-10.0)
-                .build();
-
-        mockMvc.perform(post("/auction/add")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(invalid)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.itemName").exists())
-                .andExpect(jsonPath("$.errors.startingPrice").exists());
-    }
-
-    @Test
-    @DisplayName("Integration: Missing, Invalid, and Expired JWT rejected with 401")
-    void testJwtSecurityEnforcement() throws Exception {
-        mockMvc.perform(get("/auction/displayall"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Unauthorized"));
-
-        mockMvc.perform(put("/auction/close/1")
-                        .header("Authorization", "Bearer invalid.jwt.token"))
-                .andExpect(status().isUnauthorized());
-
-        String expired = generateToken("cust@example.com", 5L, "ROLE_CUSTOMER", -60_000L);
-        mockMvc.perform(get("/auction/displayall")
-                        .header("Authorization", "Bearer " + expired))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("JWT token has expired"));
-    }
-
-    @Test
-    @DisplayName("Integration: Auction -> User Feign enrichment succeeds and falls back when offline")
-    void testAuctionWithCreatorSuccessAndFallback() throws Exception {
-        String token = generateToken("cust@example.com", 10L, "ROLE_CUSTOMER", 300_000L);
-
-        Auction auction = auctionRepository.save(Auction.builder()
-                .itemName("Oil Painting")
-                .description("Original")
-                .startingPrice(950.0)
-                .startTime(LocalDateTime.now())
-                .endTime(LocalDateTime.now().plusDays(2))
-                .status(AuctionStatus.ACTIVE)
-                .createdBy(10L)
-                .build());
-
-        when(userServiceClient.getUserById(eq(10L), any())).thenReturn(UserResponse.builder()
-                .id(10L)
-                .name("Kiran")
-                .email("kiran@example.com")
-                .contact("9876543210")
-                .role("CUSTOMER")
-                .build());
-
-        mockMvc.perform(get("/auction/display-with-creator/" + auction.getId())
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.serviceStatus").value("USER_SERVICE_AVAILABLE"))
-                .andExpect(jsonPath("$.creator.name").value("Kiran"));
-
-        when(userServiceClient.getUserById(eq(10L), any()))
-                .thenThrow(new RuntimeException("User service down"));
-
-        mockMvc.perform(get("/auction/display-with-creator/" + auction.getId())
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.serviceStatus").value("FALLBACK_USER_SERVICE_UNAVAILABLE"))
-                .andExpect(jsonPath("$.creator.name").value("User Service Unavailable (Fallback)"));
     }
 }

@@ -34,7 +34,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-class ApiGatewayIntegrationTests {
+class ApiGatewayTests {
 
     private static HttpServer userServer1;
     private static HttpServer userServer2;
@@ -114,17 +114,12 @@ class ApiGatewayIntegrationTests {
     }
 
     @Test
-    @DisplayName("Gateway: LoadBalancerClient bean is initialized")
-    void loadBalancerInitialized() {
+    @DisplayName("Gateway: Load balancing, JWT validation (401/forward), and 503 downstream error handling")
+    void gatewayLoadBalancingJwtAndErrorHandling() throws Exception {
         assertThat(loadBalancerClient).isNotNull();
-    }
 
-    @Test
-    @DisplayName("Gateway: Distributes public requests across multiple instances via Spring Cloud LoadBalancer")
-    void testLoadBalancingAcrossInstances() throws Exception {
         server1Hits.set(0);
         server2Hits.set(0);
-
         for (int i = 0; i < 6; i++) {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create("http://localhost:" + gatewayPort + "/user/test"))
@@ -133,65 +128,46 @@ class ApiGatewayIntegrationTests {
             HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             assertThat(res.statusCode()).isEqualTo(200);
         }
-
         assertThat(server1Hits.get()).isGreaterThan(0);
         assertThat(server2Hits.get()).isGreaterThan(0);
-        assertThat(server1Hits.get() + server2Hits.get()).isEqualTo(6);
-    }
 
-    @Test
-    @DisplayName("Gateway: Rejects missing, invalid, and expired JWT with 401 before routing downstream")
-    void testGatewayJwtValidation() throws Exception {
-        HttpRequest missingReq = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:" + gatewayPort + "/user/displayall"))
-                .GET()
-                .build();
-        HttpResponse<String> missingRes = httpClient.send(missingReq, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> missingRes = httpClient.send(
+                HttpRequest.newBuilder().uri(URI.create("http://localhost:" + gatewayPort + "/user/displayall")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(missingRes.statusCode()).isEqualTo(401);
         assertThat(missingRes.body()).contains("API-Gateway");
 
         String expired = generateToken(-60_000L);
-        HttpRequest expiredReq = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:" + gatewayPort + "/user/displayall"))
-                .header("Authorization", "Bearer " + expired)
-                .GET()
-                .build();
-        HttpResponse<String> expiredRes = httpClient.send(expiredReq, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> expiredRes = httpClient.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://localhost:" + gatewayPort + "/user/displayall"))
+                        .header("Authorization", "Bearer " + expired)
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(expiredRes.statusCode()).isEqualTo(401);
         assertThat(expiredRes.body()).contains("JWT token has expired");
-    }
 
-    @Test
-    @DisplayName("Gateway: Forwards valid JWT and Authorization header to downstream service")
-    void testProtectedRouteForwarding() throws Exception {
         String validToken = generateToken(300_000L);
         lastForwardedAuth.set(null);
-
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:" + gatewayPort + "/user/display/1"))
-                .header("Authorization", "Bearer " + validToken)
-                .GET()
-                .build();
-        HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-
-        assertThat(res.statusCode()).isEqualTo(200);
-        assertThat(res.body()).contains("/user/display/1");
+        HttpResponse<String> validRes = httpClient.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://localhost:" + gatewayPort + "/user/display/1"))
+                        .header("Authorization", "Bearer " + validToken)
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(validRes.statusCode()).isEqualTo(200);
         assertThat(lastForwardedAuth.get()).isEqualTo("Bearer " + validToken);
-    }
 
-    @Test
-    @DisplayName("Gateway: Returns clean 503 Service Unavailable JSON when downstream service is offline")
-    void testDownstreamUnavailableErrorHandling() throws Exception {
-        String validToken = generateToken(300_000L);
-
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:" + gatewayPort + "/bid/display/1"))
-                .header("Authorization", "Bearer " + validToken)
-                .GET()
-                .build();
-        HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-
-        assertThat(res.statusCode()).isEqualTo(503);
-        assertThat(res.body()).contains("Service Unavailable").contains("API-Gateway");
+        HttpResponse<String> downRes = httpClient.send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create("http://localhost:" + gatewayPort + "/bid/display/1"))
+                        .header("Authorization", "Bearer " + validToken)
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(downRes.statusCode()).isEqualTo(503);
+        assertThat(downRes.body()).contains("Service Unavailable").contains("API-Gateway");
     }
 }

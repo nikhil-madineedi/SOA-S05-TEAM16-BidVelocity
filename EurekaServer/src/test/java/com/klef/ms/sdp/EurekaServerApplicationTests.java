@@ -28,37 +28,24 @@ class EurekaServerApplicationTests {
 	private final HttpClient httpClient = HttpClient.newHttpClient();
 
 	@Test
-	@DisplayName("Eureka Server context and registry bean initialize cleanly")
-	void contextLoads() {
+	@DisplayName("Eureka registry initializes and exposes /eureka/apps and dashboard")
+	void eurekaServerAndRegistryAvailable() throws Exception {
 		assertThat(instanceRegistry).isNotNull();
-	}
 
-	@Test
-	@DisplayName("Eureka registry endpoint /eureka/apps responds with 200 OK")
-	void eurekaAppsEndpointAvailable() throws Exception {
-		HttpRequest request = HttpRequest.newBuilder()
+		HttpRequest appsReq = HttpRequest.newBuilder()
 				.uri(URI.create("http://localhost:" + port + "/eureka/apps"))
 				.header("Accept", "application/json")
 				.GET()
 				.build();
+		HttpResponse<String> appsRes = httpClient.send(appsReq, HttpResponse.BodyHandlers.ofString());
+		assertThat(appsRes.statusCode()).isEqualTo(200);
+		assertThat(appsRes.body()).contains("applications");
 
-		HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-		assertThat(response.statusCode()).isEqualTo(200);
-		assertThat(response.body()).contains("applications");
-	}
-
-	@Test
-	@DisplayName("Eureka Dashboard endpoint / responds with 200 OK")
-	void eurekaDashboardAvailable() throws Exception {
-		HttpRequest request = HttpRequest.newBuilder()
+		HttpRequest dashboardReq = HttpRequest.newBuilder()
 				.uri(URI.create("http://localhost:" + port + "/"))
 				.GET()
 				.build();
-
-		HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-		assertThat(response.statusCode()).isEqualTo(200);
+		HttpResponse<String> dashboardRes = httpClient.send(dashboardReq, HttpResponse.BodyHandlers.ofString());
+		assertThat(dashboardRes.statusCode()).isEqualTo(200);
 	}
-
 }

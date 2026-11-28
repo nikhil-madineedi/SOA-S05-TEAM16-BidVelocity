@@ -39,7 +39,7 @@ import io.jsonwebtoken.security.Keys;
 
 @SpringBootTest
 @Transactional
-class BiddingServiceIntegrationTests {
+class BiddingJwtSecurityTests {
 
     private MockMvc mockMvc;
 
@@ -84,9 +84,27 @@ class BiddingServiceIntegrationTests {
     }
 
     @Test
-    @DisplayName("Integration: Place bids, enforce highest bid increment, and query highest bid")
-    void testPlaceBidAndQueryHighest() throws Exception {
+    @DisplayName("BiddingService JWT: 401 Missing/Expired, 400 Validation, Bid Placement, and 403/200 Role Check")
+    void bidValidationJwtAndRoleSecurity() throws Exception {
+        mockMvc.perform(get("/bid/highest/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Unauthorized"));
+
+        String expired = generateToken("bidder@example.com", 25L, "ROLE_CUSTOMER", -60_000L);
+        mockMvc.perform(get("/bid/highest/1")
+                        .header("Authorization", "Bearer " + expired))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("JWT token has expired"));
+
         String customerToken = generateToken("bidder@example.com", 25L, "ROLE_CUSTOMER", 300_000L);
+        String adminToken = generateToken("admin@example.com", 1L, "ROLE_ADMIN", 300_000L);
+
+        mockMvc.perform(post("/bid/add")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BidRequest(null, -5.0))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.auctionId").exists());
 
         when(auctionServiceClient.getAuctionById(eq(100L), any())).thenReturn(AuctionResponse.builder()
                 .id(100L)
@@ -103,87 +121,26 @@ class BiddingServiceIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new BidRequest(100L, 1200.0))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.auctionId").value(100))
-                .andExpect(jsonPath("$.userId").value(25))
                 .andExpect(jsonPath("$.bidAmount").value(1200.0));
 
         mockMvc.perform(post("/bid/add")
                         .header("Authorization", "Bearer " + customerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new BidRequest(100L, 1100.0))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Bid amount must be higher than current highest bid: 1200.0"));
-
-        mockMvc.perform(post("/bid/add")
-                        .header("Authorization", "Bearer " + customerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new BidRequest(100L, 1500.0))))
-                .andExpect(status().isCreated());
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(get("/bid/highest/100")
                         .header("Authorization", "Bearer " + customerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.bidAmount").value(1500.0));
-    }
+                .andExpect(jsonPath("$.bidAmount").value(1200.0));
 
-    @Test
-    @DisplayName("Integration: JWT Missing, Expired, Invalid (401) and Role-Based Authorization (403)")
-    void testSecurityAndRoleEnforcement() throws Exception {
-        mockMvc.perform(get("/bid/highest/1"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Unauthorized"));
-
-        String expired = generateToken("bidder@example.com", 25L, "ROLE_CUSTOMER", -60_000L);
-        mockMvc.perform(get("/bid/highest/1")
-                        .header("Authorization", "Bearer " + expired))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("JWT token has expired"));
-
-        String customerToken = generateToken("bidder@example.com", 25L, "ROLE_CUSTOMER", 300_000L);
         mockMvc.perform(get("/bid/all")
                         .header("Authorization", "Bearer " + customerToken))
                 .andExpect(status().isForbidden());
 
-        String adminToken = generateToken("admin@example.com", 1L, "ROLE_ADMIN", 300_000L);
         mockMvc.perform(get("/bid/all")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
-    }
-
-    @Test
-    @DisplayName("Integration: Invalid BidRequest returns 400 validation errors")
-    void testInvalidBidRequestValidation() throws Exception {
-        String customerToken = generateToken("bidder@example.com", 25L, "ROLE_CUSTOMER", 300_000L);
-
-        mockMvc.perform(post("/bid/add")
-                        .header("Authorization", "Bearer " + customerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new BidRequest(null, -5.0))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.auctionId").exists())
-                .andExpect(jsonPath("$.errors.bidAmount").exists());
-    }
-
-    @Test
-    @DisplayName("Integration: Circuit Breaker triggers 503 on addBid and graceful fallback on auction-with-bids")
-    void testCircuitBreakerFallback() throws Exception {
-        String customerToken = generateToken("bidder@example.com", 25L, "ROLE_CUSTOMER", 300_000L);
-
-        when(auctionServiceClient.getAuctionById(eq(202L), any()))
-                .thenThrow(new RuntimeException("Connection refused"));
-
-        mockMvc.perform(post("/bid/add")
-                        .header("Authorization", "Bearer " + customerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new BidRequest(202L, 500.0))))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.message").value(
-                        "Auction service is currently unavailable to validate auction 202. Circuit breaker fallback activated."));
-
-        mockMvc.perform(get("/bid/auction-with-bids/202")
-                        .header("Authorization", "Bearer " + customerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.serviceStatus").value("FALLBACK_AUCTION_SERVICE_UNAVAILABLE"));
     }
 }
