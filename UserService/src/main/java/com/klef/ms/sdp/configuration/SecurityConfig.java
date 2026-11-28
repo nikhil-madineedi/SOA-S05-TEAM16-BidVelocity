@@ -67,6 +67,7 @@ public class SecurityConfig
                         "/user/test",
                         "/user/add",
                         "/user/login",
+                        "/swagger-ui.html",
                         "/swagger-ui/**",
                         "/v3/api-docs/**",
                         "/actuator/health",
