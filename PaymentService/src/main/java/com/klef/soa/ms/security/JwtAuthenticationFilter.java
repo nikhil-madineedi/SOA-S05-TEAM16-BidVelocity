@@ -38,21 +38,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String path = (servletPath != null && !servletPath.isEmpty()) ? servletPath : requestUri;
 
         boolean isPublicEndpoint = (path != null && (
-                path.startsWith("/auth/")
+                path.equals("/")
+                || path.startsWith("/auth/")
                 || path.equals("/swagger-ui.html")
                 || path.startsWith("/swagger-ui")
                 || path.startsWith("/v3/api-docs")
                 || path.equals("/error")
-                || path.equals("/actuator/health")
-                || path.equals("/actuator/info")
+                || path.startsWith("/actuator")
         )) || (requestUri != null && (
-                requestUri.startsWith("/auth/")
+                requestUri.equals("/")
+                || requestUri.startsWith("/auth/")
                 || requestUri.equals("/swagger-ui.html")
                 || requestUri.startsWith("/swagger-ui")
                 || requestUri.startsWith("/v3/api-docs")
                 || requestUri.equals("/error")
-                || requestUri.equals("/actuator/health")
-                || requestUri.equals("/actuator/info")
+                || requestUri.startsWith("/actuator")
         ));
 
         if (isPublicEndpoint) {

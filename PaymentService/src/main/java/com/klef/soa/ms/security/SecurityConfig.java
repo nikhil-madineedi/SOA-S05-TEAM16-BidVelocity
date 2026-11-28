@@ -44,13 +44,14 @@ public class SecurityConfig {
                     }))
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(
+                            "/",
                             "/auth/**",
+                            "/swagger-ui",
                             "/swagger-ui/**",
                             "/swagger-ui.html",
                             "/v3/api-docs/**",
                             "/error",
-                            "/actuator/health",
-                            "/actuator/info"
+                            "/actuator/**"
                     ).permitAll()
                     .anyRequest().authenticated())
             .addFilterBefore(

@@ -1,0 +1,133 @@
+services:
+  eureka-server:
+    image: ${DOCKERHUB_USERNAME:-nikhilmadineedi}/eureka-server:latest
+    build:
+      context: ./EurekaServer
+    container_name: eureka-server
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms48m -Xmx128m -XX:+UseG1GC"
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8761/eureka/apps"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - nikhilmadineedi-net
+
+  user-service:
+    image: ${DOCKERHUB_USERNAME:-nikhilmadineedi}/user-service:latest
+    build:
+      context: ./UserService
+    container_name: user-service
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+UseG1GC"
+      AIVEN_MYSQL_HOST: ${AIVEN_MYSQL_HOST:-bidvelocity-mysql-nikkynikhil591-1e4c.h.aivencloud.com}
+      AIVEN_MYSQL_PORT: ${AIVEN_MYSQL_PORT:-28257}
+      AIVEN_MYSQL_USERNAME: ${AIVEN_MYSQL_USERNAME:-avnadmin}
+      AIVEN_MYSQL_PASSWORD: ${AIVEN_MYSQL_PASSWORD:-AVNS_56HtjxojbYQwei9YfY2}
+      JWT_SECRET: ${JWT_SECRET:-BidVelocity-JWT-Secret-2026-MyLongKey123456}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: user-service
+      EUREKA_PREFER_IP: "false"
+    ports:
+      - "9001:9001"
+    networks:
+      - nikhilmadineedi-net
+
+  auction-service:
+    image: ${DOCKERHUB_USERNAME:-nikhilmadineedi}/auction-service:latest
+    build:
+      context: ./AuctionService
+    container_name: auction-service
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+UseG1GC"
+      AIVEN_MYSQL_HOST: ${AIVEN_MYSQL_HOST:-bidvelocity-mysql-nikkynikhil591-1e4c.h.aivencloud.com}
+      AIVEN_MYSQL_PORT: ${AIVEN_MYSQL_PORT:-28257}
+      AIVEN_MYSQL_USERNAME: ${AIVEN_MYSQL_USERNAME:-avnadmin}
+      AIVEN_MYSQL_PASSWORD: ${AIVEN_MYSQL_PASSWORD:-AVNS_56HtjxojbYQwei9YfY2}
+      JWT_SECRET: ${JWT_SECRET:-BidVelocity-JWT-Secret-2026-MyLongKey123456}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: auction-service
+      EUREKA_PREFER_IP: "false"
+    ports:
+      - "9002:9002"
+    networks:
+      - nikhilmadineedi-net
+
+  bidding-service:
+    image: ${DOCKERHUB_USERNAME:-nikhilmadineedi}/bidding-service:latest
+    build:
+      context: ./BiddingService
+    container_name: bidding-service
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+UseG1GC"
+      AIVEN_MYSQL_HOST: ${AIVEN_MYSQL_HOST:-bidvelocity-mysql-nikkynikhil591-1e4c.h.aivencloud.com}
+      AIVEN_MYSQL_PORT: ${AIVEN_MYSQL_PORT:-28257}
+      AIVEN_MYSQL_USERNAME: ${AIVEN_MYSQL_USERNAME:-avnadmin}
+      AIVEN_MYSQL_PASSWORD: ${AIVEN_MYSQL_PASSWORD:-AVNS_56HtjxojbYQwei9YfY2}
+      JWT_SECRET: ${JWT_SECRET:-BidVelocity-JWT-Secret-2026-MyLongKey123456}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: bidding-service
+      EUREKA_PREFER_IP: "false"
+    ports:
+      - "9003:9003"
+    networks:
+      - nikhilmadineedi-net
+
+  payment-service:
+    image: ${DOCKERHUB_USERNAME:-nikhilmadineedi}/payment-service:latest
+    build:
+      context: ./PaymentService
+    container_name: payment-service
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+UseG1GC"
+      AIVEN_MYSQL_HOST: ${AIVEN_MYSQL_HOST:-bidvelocity-mysql-nikkynikhil591-1e4c.h.aivencloud.com}
+      AIVEN_MYSQL_PORT: ${AIVEN_MYSQL_PORT:-28257}
+      AIVEN_MYSQL_USERNAME: ${AIVEN_MYSQL_USERNAME:-avnadmin}
+      AIVEN_MYSQL_PASSWORD: ${AIVEN_MYSQL_PASSWORD:-AVNS_56HtjxojbYQwei9YfY2}
+      JWT_SECRET: ${JWT_SECRET:-BidVelocity-JWT-Secret-2026-MyLongKey123456}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: payment-service
+      EUREKA_PREFER_IP: "false"
+    ports:
+      - "9004:9004"
+    networks:
+      - nikhilmadineedi-net
+
+  api-gateway:
+    image: ${DOCKERHUB_USERNAME:-nikhilmadineedi}/api-gateway:latest
+    build:
+      context: ./APIGateway
+    container_name: api-gateway
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms48m -Xmx128m -XX:+UseG1GC"
+      JWT_SECRET: ${JWT_SECRET:-BidVelocity-JWT-Secret-2026-MyLongKey123456}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: api-gateway
+      EUREKA_PREFER_IP: "false"
+    ports:
+      - "9000:9000"
+    networks:
+      - nikhilmadineedi-net
+
+networks:
+  nikhilmadineedi-net:
+    driver: bridge

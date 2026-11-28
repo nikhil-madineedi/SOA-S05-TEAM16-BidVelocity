@@ -52,13 +52,14 @@ public class SecurityConfig
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
+                    "/",
                     "/auction/",
                     "/auction/test",
+                    "/swagger-ui",
                     "/swagger-ui.html",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
-                    "/actuator/health",
-                    "/actuator/info"
+                    "/actuator/**"
                 ).permitAll()
                 .anyRequest().authenticated()
             )

@@ -38,17 +38,17 @@ public class JwtFilter extends OncePerRequestFilter
         String path = (servletPath != null && !servletPath.isEmpty()) ? servletPath : requestUri;
 
         boolean isPublicEndpoint = (path != null && (
-                path.equals("/bid/")
+                path.equals("/")
+                || path.equals("/bid/")
                 || path.equals("/bid/test")
-                || path.equals("/actuator/health")
-                || path.equals("/actuator/info")
+                || path.startsWith("/actuator")
                 || path.startsWith("/swagger-ui")
                 || path.startsWith("/v3/api-docs")
         )) || (requestUri != null && (
-                requestUri.equals("/bid/")
+                requestUri.equals("/")
+                || requestUri.equals("/bid/")
                 || requestUri.equals("/bid/test")
-                || requestUri.equals("/actuator/health")
-                || requestUri.equals("/actuator/info")
+                || requestUri.startsWith("/actuator")
                 || requestUri.startsWith("/swagger-ui")
                 || requestUri.startsWith("/v3/api-docs")
         ));

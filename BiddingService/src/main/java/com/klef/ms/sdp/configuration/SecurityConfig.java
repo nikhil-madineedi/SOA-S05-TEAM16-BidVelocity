@@ -51,11 +51,10 @@ public class SecurityConfig
                 })
             )
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/bid/", "/bid/test").permitAll()
-                .requestMatchers("/swagger-ui.html", "/swagger-ui/**").permitAll()
+                .requestMatchers("/", "/bid/", "/bid/test").permitAll()
+                .requestMatchers("/swagger-ui", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                 .requestMatchers("/v3/api-docs/**").permitAll()
-                .requestMatchers("/actuator/health").permitAll()
-                .requestMatchers("/actuator/info").permitAll()
+                .requestMatchers("/actuator/**").permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
