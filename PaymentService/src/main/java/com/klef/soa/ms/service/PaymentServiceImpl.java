@@ -59,7 +59,6 @@ public class PaymentServiceImpl implements PaymentService {
 
         Payment savedPayment = paymentRepository.save(payment);
 
-        // When payment is SUCCESS and auctionId is provided, automatically close the auction via Resilience4j-protected service
         if ("SUCCESS".equalsIgnoreCase(savedPayment.getPaymentStatus()) && savedPayment.getAuctionId() != null) {
             auctionClosingService.closeAuctionSafely(savedPayment.getAuctionId(), token);
         }

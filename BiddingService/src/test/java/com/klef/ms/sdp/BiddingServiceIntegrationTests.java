@@ -107,7 +107,6 @@ class BiddingServiceIntegrationTests {
                 .andExpect(jsonPath("$.userId").value(25))
                 .andExpect(jsonPath("$.bidAmount").value(1200.0));
 
-        // Lower or equal bid is rejected with 400
         mockMvc.perform(post("/bid/add")
                         .header("Authorization", "Bearer " + customerToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -115,7 +114,6 @@ class BiddingServiceIntegrationTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Bid amount must be higher than current highest bid: 1200.0"));
 
-        // Higher bid succeeds
         mockMvc.perform(post("/bid/add")
                         .header("Authorization", "Bearer " + customerToken)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -56,7 +56,6 @@ class PaymentServiceApplicationTests {
         assertEquals("SUCCESS", saved.getPaymentStatus());
         assertNotNull(saved.getTransactionId());
 
-        // Verify AuctionServiceClient was called to close the auction
         Mockito.verify(auctionServiceClient, Mockito.times(1)).closeAuction(eq(101L), any());
     }
 }

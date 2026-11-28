@@ -96,7 +96,6 @@ class UserServiceIntegrationTests {
                 .andExpect(jsonPath("$.role").value("CUSTOMER"))
                 .andExpect(jsonPath("$.password").doesNotExist());
 
-        // Verify password hashing in repository
         User savedUser = userRepository.findByEmail("alice@example.com").orElse(null);
         assertThat(savedUser).isNotNull();
         assertThat(savedUser.getPassword()).isNotEqualTo("SecurePass123!");
@@ -119,7 +118,6 @@ class UserServiceIntegrationTests {
                 .content(objectMapper.writeValueAsString(request1)))
                 .andExpect(status().isCreated());
 
-        // Attempt duplicate registration with same email
         RegisterRequest duplicateRequest = RegisterRequest.builder()
                 .name("Bob Duplicate")
                 .email("bob@example.com")
@@ -138,7 +136,6 @@ class UserServiceIntegrationTests {
     @Test
     @DisplayName("Requirement 6.3: Invalid Registration Data Validation Fails with 400")
     void testInvalidRegistrationDataValidation() throws Exception {
-        // Missing name, invalid email, invalid contact format
         RegisterRequest invalidRequest = RegisterRequest.builder()
                 .name("")
                 .email("not-an-email")
@@ -182,7 +179,7 @@ class UserServiceIntegrationTests {
         String responseBody = result.getResponse().getContentAsString();
         String token = JsonPath.read(responseBody, "$.token");
         assertThat(token).isNotEmpty();
-        assertThat(token.split("\\.")).hasSize(3); // JWT format: header.payload.signature
+        assertThat(token.split("\\.")).hasSize(3);
     }
 
     @Test
@@ -201,7 +198,6 @@ class UserServiceIntegrationTests {
                 .content(objectMapper.writeValueAsString(register)))
                 .andExpect(status().isCreated());
 
-        // Incorrect password
         LoginRequest wrongPass = new LoginRequest("diana@example.com", "WrongPassword");
 
         mockMvc.perform(post("/user/login")
@@ -210,7 +206,6 @@ class UserServiceIntegrationTests {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Invalid Email or Password"));
 
-        // Unregistered email
         LoginRequest nonExistent = new LoginRequest("ghost@example.com", "SomePassword");
 
         mockMvc.perform(post("/user/login")
@@ -222,7 +217,6 @@ class UserServiceIntegrationTests {
     @Test
     @DisplayName("Requirement 6.6: Access Protected Endpoint with Valid JWT Returns 200 OK")
     void testAccessProtectedEndpointWithValidJwt() throws Exception {
-        // Register an ADMIN
         RegisterRequest adminRegister = RegisterRequest.builder()
                 .name("Admin User")
                 .email("admin@example.com")
@@ -236,7 +230,6 @@ class UserServiceIntegrationTests {
                 .content(objectMapper.writeValueAsString(adminRegister)))
                 .andExpect(status().isCreated());
 
-        // Login as ADMIN to get token
         LoginRequest login = new LoginRequest("admin@example.com", "AdminPass123");
         MvcResult loginResult = mockMvc.perform(post("/user/login")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -246,7 +239,6 @@ class UserServiceIntegrationTests {
 
         String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.token");
 
-        // Access protected ADMIN endpoint /user/displayall
         mockMvc.perform(get("/user/displayall")
                 .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -315,12 +307,10 @@ class UserServiceIntegrationTests {
         String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.token");
         Long userId = ((Number) JsonPath.read(loginResult.getResponse().getContentAsString(), "$.id")).longValue();
 
-        // CUSTOMER can access own profile
         mockMvc.perform(get("/user/display/" + userId)
                 .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
 
-        // CUSTOMER cannot access ADMIN-only endpoints
         mockMvc.perform(get("/user/displayall")
                 .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden())
@@ -363,7 +353,6 @@ class UserServiceIntegrationTests {
                 .andExpect(jsonPath("$.serviceStatus").value("AUCTION_SERVICE_AVAILABLE"))
                 .andExpect(jsonPath("$.auctions[0].itemName").value("Rare Painting"));
 
-        // Now simulate AuctionService down -> CircuitBreaker fallback
         when(auctionServiceClient.getAuctionsByCreator(eq(saved.getId()), any()))
                 .thenThrow(new RuntimeException("Connection refused"));
 

@@ -125,12 +125,10 @@ class AuctionServiceIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
 
-        // CUSTOMER forbidden from deleting
         mockMvc.perform(delete("/auction/delete/" + auctionId)
                         .header("Authorization", "Bearer " + customerToken))
                 .andExpect(status().isForbidden());
 
-        // ADMIN allowed to delete
         mockMvc.perform(delete("/auction/delete/" + auctionId)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());

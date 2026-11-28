@@ -33,7 +33,6 @@ class AuctionServiceApplicationTests {
     @Test
     @DisplayName("Requirement 5: Circuit Breaker Fallback activates when UserService is unavailable")
     void testCircuitBreakerFallbackWhenUserServiceUnavailable() {
-        // Given an existing auction created by user ID 99
         Auction auction = auctionRepository.save(Auction.builder()
                 .itemName("Antique Pocket Watch")
                 .description("Vintage 1920s gold pocket watch")
@@ -44,11 +43,9 @@ class AuctionServiceApplicationTests {
                 .createdBy(99L)
                 .build());
 
-        // When fetching auction details with creator while UserService is offline
         AuctionWithCreatorResponse response = 
                 auctionService.getAuctionWithCreator(auction.getId(), null);
 
-        // Then circuit breaker fallback responds gracefully without crashing
         assertThat(response).isNotNull();
         assertThat(response.getId()).isEqualTo(auction.getId());
         assertThat(response.getItemName()).isEqualTo("Antique Pocket Watch");

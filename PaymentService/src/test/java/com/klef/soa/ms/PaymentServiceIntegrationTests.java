@@ -93,7 +93,6 @@ class PaymentServiceIntegrationTests {
                         .build());
         doNothing().when(auctionServiceClient).closeAuction(eq(501L), any());
 
-        // Outbid user (userId=99) is forbidden from eligibility check & payment (even if spoofing winnerId=15)
         mockMvc.perform(get("/payments/verify-winner/501")
                         .header("Authorization", "Bearer " + outbidToken))
                 .andExpect(status().isForbidden())
@@ -113,7 +112,6 @@ class PaymentServiceIntegrationTests {
                         .content(objectMapper.writeValueAsString(spoofedPayment)))
                 .andExpect(status().isForbidden());
 
-        // Highest bidder (userId=15) passes verify-winner and payment succeeds
         mockMvc.perform(get("/payments/verify-winner/501")
                         .header("Authorization", "Bearer " + winnerToken))
                 .andExpect(status().isOk())
@@ -143,7 +141,6 @@ class PaymentServiceIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.auctionId").value(501));
 
-        // CUSTOMER forbidden from listing all or deleting payments
         mockMvc.perform(get("/payments")
                         .header("Authorization", "Bearer " + winnerToken))
                 .andExpect(status().isForbidden());
@@ -152,7 +149,6 @@ class PaymentServiceIntegrationTests {
                         .header("Authorization", "Bearer " + winnerToken))
                 .andExpect(status().isForbidden());
 
-        // ADMIN can list all and delete
         mockMvc.perform(get("/payments")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
@@ -239,7 +235,6 @@ class PaymentServiceIntegrationTests {
                 .andExpect(jsonPath("$.auctionId").value(888))
                 .andExpect(jsonPath("$.paymentStatus").value("SUCCESS"));
 
-        // When BiddingService is offline, fail closed with 503 Service Unavailable
         when(biddingServiceClient.getHighestBid(eq(889L), any()))
                 .thenThrow(new RuntimeException("Connection refused"));
 
