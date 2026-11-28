@@ -29,6 +29,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final AuctionClosingService auctionClosingService;
     private final BiddingIntegrationService biddingIntegrationService;
+    private final WalletService walletService;
 
     @Override
     public Payment addPayment(Payment payment) {
@@ -60,6 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
         Payment savedPayment = paymentRepository.save(payment);
 
         if ("SUCCESS".equalsIgnoreCase(savedPayment.getPaymentStatus()) && savedPayment.getAuctionId() != null) {
+            walletService.settleOnWinnerPayment(savedPayment.getAuctionId(), savedPayment.getWinnerId());
             auctionClosingService.closeAuctionSafely(savedPayment.getAuctionId(), token);
         }
 

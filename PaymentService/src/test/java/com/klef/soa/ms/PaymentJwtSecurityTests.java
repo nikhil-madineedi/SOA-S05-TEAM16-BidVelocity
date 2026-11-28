@@ -30,9 +30,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import com.klef.soa.ms.client.AuctionServiceClient;
 import com.klef.soa.ms.client.BiddingServiceClient;
+import com.klef.soa.ms.dto.AuctionEntryRequest;
 import com.klef.soa.ms.dto.BidResponse;
+import com.klef.soa.ms.dto.WalletDepositRequest;
 import com.klef.soa.ms.entity.Payment;
+import com.klef.soa.ms.repository.AuctionEntryPassRepository;
 import com.klef.soa.ms.repository.PaymentRepository;
+import com.klef.soa.ms.repository.WalletRepository;
 import com.klef.soa.ms.security.JwtService;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -53,6 +57,12 @@ class PaymentJwtSecurityTests {
     private PaymentRepository paymentRepository;
 
     @Autowired
+    private WalletRepository walletRepository;
+
+    @Autowired
+    private AuctionEntryPassRepository passRepository;
+
+    @Autowired
     private JwtService jwtService;
 
     @Autowired
@@ -70,13 +80,15 @@ class PaymentJwtSecurityTests {
                 .webAppContextSetup(webApplicationContext)
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
+        passRepository.deleteAll();
+        walletRepository.deleteAll();
         paymentRepository.deleteAll();
         circuitBreakerRegistry.circuitBreaker("auctionServiceBreaker").reset();
         circuitBreakerRegistry.circuitBreaker("biddingServiceBreaker").reset();
     }
 
     @Test
-    @DisplayName("PaymentService JWT: 401 Missing/Expired, 400 Validation, Highest-Bidder Enforcement, and 403/200 Roles")
+    @DisplayName("PaymentService JWT: 401/403 Security, Wallet 25% Entry Pass Lock, Winner Settlement & Loser Refund")
     void paymentJwtHighestBidderAndRoleSecurity() throws Exception {
         mockMvc.perform(get("/payments/1"))
                 .andExpect(status().isUnauthorized())
@@ -92,19 +104,48 @@ class PaymentJwtSecurityTests {
         String outbidToken = jwtService.generateToken("outbid@example.com", 99L, "ROLE_CUSTOMER");
         String adminToken = jwtService.generateToken("admin@example.com", 1L, "ROLE_ADMIN");
 
-        Payment invalid = Payment.builder()
-                .auctionId(null)
-                .winnerId(null)
-                .amount(BigDecimal.ZERO)
-                .paymentMethod("")
-                .build();
-
-        mockMvc.perform(post("/payments")
+        mockMvc.perform(post("/wallet/enter")
                         .header("Authorization", "Bearer " + winnerToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(invalid)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.auctionId").exists());
+                        .content(objectMapper.writeValueAsString(new AuctionEntryRequest(501L, new BigDecimal("1000.00")))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/wallet/deposit")
+                        .header("Authorization", "Bearer " + winnerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new WalletDepositRequest(new BigDecimal("1000.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableBalance").value(1000.00));
+
+        mockMvc.perform(post("/wallet/deposit")
+                        .header("Authorization", "Bearer " + outbidToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new WalletDepositRequest(new BigDecimal("500.00")))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/wallet/enter")
+                        .header("Authorization", "Bearer " + winnerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AuctionEntryRequest(501L, new BigDecimal("1000.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.depositAmount").value(250.00))
+                .andExpect(jsonPath("$.availableBalance").value(750.00))
+                .andExpect(jsonPath("$.lockedBalance").value(250.00));
+
+        mockMvc.perform(post("/wallet/enter")
+                        .header("Authorization", "Bearer " + winnerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AuctionEntryRequest(501L, new BigDecimal("1000.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lockedBalance").value(250.00));
+
+        mockMvc.perform(post("/wallet/enter")
+                        .header("Authorization", "Bearer " + outbidToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AuctionEntryRequest(501L, new BigDecimal("1000.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableBalance").value(250.00))
+                .andExpect(jsonPath("$.lockedBalance").value(250.00));
 
         when(biddingServiceClient.getHighestBid(eq(501L), any()))
                 .thenReturn(BidResponse.builder()
@@ -133,11 +174,6 @@ class PaymentJwtSecurityTests {
                         .content(objectMapper.writeValueAsString(payment)))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(get("/payments/verify-winner/501")
-                        .header("Authorization", "Bearer " + winnerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.eligible").value(true));
-
         MvcResult created = mockMvc.perform(post("/payments")
                         .header("Authorization", "Bearer " + winnerToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -147,6 +183,19 @@ class PaymentJwtSecurityTests {
                 .andReturn();
 
         Long paymentId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.paymentId")).longValue();
+
+        mockMvc.perform(get("/wallet/my")
+                        .header("Authorization", "Bearer " + outbidToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableBalance").value(500.00))
+                .andExpect(jsonPath("$.lockedBalance").value(0.00))
+                .andExpect(jsonPath("$.auctionPasses[0].status").value("REFUNDED"));
+
+        mockMvc.perform(get("/wallet/my")
+                        .header("Authorization", "Bearer " + winnerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lockedBalance").value(0.00))
+                .andExpect(jsonPath("$.auctionPasses[0].status").value("SETTLED"));
 
         mockMvc.perform(get("/payments")
                         .header("Authorization", "Bearer " + winnerToken))

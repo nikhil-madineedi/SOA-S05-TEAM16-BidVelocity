@@ -1,5 +1,6 @@
 package com.klef.ms.sdp.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -28,6 +29,7 @@ public class BidServiceImpl implements BidService
 {
     private final BidRepository bidRepository;
     private final AuctionIntegrationService auctionIntegrationService;
+    private final PaymentIntegrationService paymentIntegrationService;
 
     @Override
     public BidResponse addBid(BidRequest bidRequest)
@@ -67,6 +69,11 @@ public class BidServiceImpl implements BidService
             throw new BidException("Bid amount must be higher than current highest bid: "
                     + existingBids.get(0).getBidAmount());
         }
+
+        paymentIntegrationService.ensureAuctionEntryPass(
+                bidRequest.getAuctionId(),
+                BigDecimal.valueOf(auction.getStartingPrice()),
+                authHeader);
 
         Bid bid = Bid.builder()
                 .auctionId(bidRequest.getAuctionId())

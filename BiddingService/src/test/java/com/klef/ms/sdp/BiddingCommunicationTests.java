@@ -1,4 +1,4 @@
-dpackage com.klef.ms.sdp;
+package com.klef.ms.sdp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -33,6 +35,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klef.ms.sdp.client.AuctionServiceClient;
+import com.klef.ms.sdp.client.PaymentServiceClient;
+import com.klef.ms.sdp.dto.AuctionEntryRequest;
+import com.klef.ms.sdp.dto.AuctionEntryResponse;
 import com.klef.ms.sdp.dto.AuctionResponse;
 import com.klef.ms.sdp.dto.BidRequest;
 import com.klef.ms.sdp.repository.BidRepository;
@@ -67,6 +72,9 @@ class BiddingCommunicationTests {
     @MockitoBean
     private AuctionServiceClient auctionServiceClient;
 
+    @MockitoBean
+    private PaymentServiceClient paymentServiceClient;
+
     @Value("${jwt.secret}")
     private String jwtSecret;
 
@@ -78,6 +86,7 @@ class BiddingCommunicationTests {
                 .build();
         bidRepository.deleteAll();
         circuitBreakerRegistry.circuitBreaker("auctionServiceBreaker").reset();
+        circuitBreakerRegistry.circuitBreaker("paymentServiceBreaker").reset();
     }
 
     private String generateToken() {
@@ -93,7 +102,7 @@ class BiddingCommunicationTests {
     }
 
     @Test
-    @DisplayName("BiddingService -> AuctionService: Feign Contract and Circuit Breaker Fallback")
+    @DisplayName("BiddingService -> AuctionService & PaymentService: Feign Contracts and Circuit Breaker Fallbacks")
     void biddingToAuctionCommunicationAndContract() throws Exception {
         String token = generateToken();
 
@@ -113,13 +122,35 @@ class BiddingCommunicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serviceStatus").value("FALLBACK_AUCTION_SERVICE_UNAVAILABLE"));
 
-        AtomicReference<String> capturedAuth = new AtomicReference<>();
-        AtomicReference<String> capturedPath = new AtomicReference<>();
+        when(auctionServiceClient.getAuctionById(eq(203L), any())).thenReturn(AuctionResponse.builder()
+                .id(203L)
+                .itemName("Watch")
+                .startingPrice(400.0)
+                .startTime(LocalDateTime.now())
+                .endTime(LocalDateTime.now().plusDays(1))
+                .status("ACTIVE")
+                .createdBy(5L)
+                .build());
+        when(paymentServiceClient.ensureAuctionEntryPass(any(), any()))
+                .thenThrow(new RuntimeException("Payment service down"));
+
+        mockMvc.perform(post("/bid/add")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new BidRequest(203L, 500.0))))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value(
+                        "Payment service is currently unavailable to verify 25% auction entry deposit for auction 203. Circuit breaker fallback activated."));
+
+        AtomicReference<String> capturedAuctionAuth = new AtomicReference<>();
+        AtomicReference<String> capturedAuctionPath = new AtomicReference<>();
+        AtomicReference<String> capturedWalletAuth = new AtomicReference<>();
+        AtomicReference<String> capturedWalletPath = new AtomicReference<>();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
         server.createContext("/auction/display/", exchange -> {
-            capturedPath.set(exchange.getRequestURI().getPath());
-            capturedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            capturedAuctionPath.set(exchange.getRequestURI().getPath());
+            capturedAuctionAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
             String payload = """
                     {
                       "id": 50,
@@ -139,19 +170,53 @@ class BiddingCommunicationTests {
                 os.write(bytes);
             }
         });
+        server.createContext("/wallet/enter", exchange -> {
+            capturedWalletPath.set(exchange.getRequestURI().getPath());
+            capturedWalletAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            String payload = """
+                    {
+                      "id": 11,
+                      "auctionId": 50,
+                      "userId": 25,
+                      "depositAmount": 500.00,
+                      "status": "ACTIVE",
+                      "availableBalance": 1500.00,
+                      "lockedBalance": 500.00,
+                      "message": "25% auction entry deposit locked. Auction entry pass activated."
+                    }
+                    """;
+            byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
         server.start();
 
         try {
-            AuctionServiceClient contractClient = new FeignClientBuilder(applicationContext)
+            int port = server.getAddress().getPort();
+            AuctionServiceClient auctionContract = new FeignClientBuilder(applicationContext)
                     .forType(AuctionServiceClient.class, "auction-service")
-                    .url("http://localhost:" + server.getAddress().getPort())
+                    .url("http://localhost:" + port)
                     .build();
 
-            AuctionResponse auction = contractClient.getAuctionById(50L, "Bearer bid-contract-jwt");
-
-            assertThat(capturedPath.get()).isEqualTo("/auction/display/50");
-            assertThat(capturedAuth.get()).isEqualTo("Bearer bid-contract-jwt");
+            AuctionResponse auction = auctionContract.getAuctionById(50L, "Bearer bid-contract-jwt");
+            assertThat(capturedAuctionPath.get()).isEqualTo("/auction/display/50");
+            assertThat(capturedAuctionAuth.get()).isEqualTo("Bearer bid-contract-jwt");
             assertThat(auction.getStatus()).isEqualTo("ACTIVE");
+
+            PaymentServiceClient paymentContract = new FeignClientBuilder(applicationContext)
+                    .forType(PaymentServiceClient.class, "payment-service")
+                    .url("http://localhost:" + port)
+                    .build();
+
+            AuctionEntryResponse entry = paymentContract.ensureAuctionEntryPass(
+                    new AuctionEntryRequest(50L, new BigDecimal("2000.00")), "Bearer bid-contract-jwt");
+            assertThat(capturedWalletPath.get()).isEqualTo("/wallet/enter");
+            assertThat(capturedWalletAuth.get()).isEqualTo("Bearer bid-contract-jwt");
+            assertThat(entry.getDepositAmount()).isEqualByComparingTo("500.00");
+            assertThat(entry.getStatus()).isEqualTo("ACTIVE");
         } finally {
             server.stop(0);
         }
