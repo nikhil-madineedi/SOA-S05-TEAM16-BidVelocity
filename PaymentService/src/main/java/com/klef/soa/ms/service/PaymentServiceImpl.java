@@ -2,15 +2,21 @@ package com.klef.soa.ms.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import com.klef.soa.ms.dto.BidResponse;
 import com.klef.soa.ms.entity.Payment;
 import com.klef.soa.ms.exception.ResourceNotFoundException;
 import com.klef.soa.ms.repository.PaymentRepository;
+import com.klef.soa.ms.security.PaymentPrincipal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,10 +28,22 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final AuctionClosingService auctionClosingService;
+    private final BiddingIntegrationService biddingIntegrationService;
 
     @Override
     public Payment addPayment(Payment payment) {
         payment.setPaymentId(null);
+
+        boolean alreadyPaid = paymentRepository.findByAuctionId(payment.getAuctionId())
+                .stream()
+                .anyMatch(existing -> "SUCCESS".equalsIgnoreCase(existing.getPaymentStatus()));
+        if (alreadyPaid) {
+            throw new IllegalStateException("Payment has already been completed for auction " + payment.getAuctionId());
+        }
+
+        String token = getCurrentAuthToken();
+        BidResponse highestBid = validateHighestBidderAccess(payment.getAuctionId(), payment.getWinnerId(), token);
+        payment.setWinnerId(highestBid.getUserId());
 
         if (payment.getPaymentDate() == null) {
             payment.setPaymentDate(LocalDateTime.now());
@@ -43,11 +61,64 @@ public class PaymentServiceImpl implements PaymentService {
 
         // When payment is SUCCESS and auctionId is provided, automatically close the auction via Resilience4j-protected service
         if ("SUCCESS".equalsIgnoreCase(savedPayment.getPaymentStatus()) && savedPayment.getAuctionId() != null) {
-            String token = getCurrentAuthToken();
             auctionClosingService.closeAuctionSafely(savedPayment.getAuctionId(), token);
         }
 
         return savedPayment;
+    }
+
+    @Override
+    public Map<String, Object> verifyWinnerEligibility(Long auctionId) {
+        String token = getCurrentAuthToken();
+        BidResponse highestBid = validateHighestBidderAccess(auctionId, getAuthenticatedUserId(), token);
+        return Map.of(
+                "eligible", true,
+                "auctionId", auctionId,
+                "highestBidderId", highestBid.getUserId(),
+                "highestBidAmount", highestBid.getBidAmount(),
+                "message", "Authenticated user is the highest bidder and authorized to pay"
+        );
+    }
+
+    private BidResponse validateHighestBidderAccess(Long auctionId, Long requestedWinnerId, String token) {
+        BidResponse highestBid = biddingIntegrationService.getHighestBidForAuction(auctionId, token);
+        if (highestBid == null || highestBid.getUserId() == null) {
+            throw new IllegalStateException("Cannot process payment: no bids found for auction " + auctionId);
+        }
+
+        Long highestBidderId = highestBid.getUserId();
+        Long authenticatedUserId = getAuthenticatedUserId();
+
+        if (authenticatedUserId != null && !authenticatedUserId.equals(highestBidderId)) {
+            throw new AccessDeniedException(
+                    "Only the highest bidder (user ID: " + highestBidderId
+                            + ") is authorized to access payment for auction " + auctionId);
+        }
+
+        if (requestedWinnerId != null && !requestedWinnerId.equals(highestBidderId)) {
+            throw new AccessDeniedException(
+                    "Only the highest bidder (user ID: " + highestBidderId
+                            + ") is authorized to access payment for auction " + auctionId);
+        }
+
+        return highestBid;
+    }
+
+    private Long getAuthenticatedUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof PaymentPrincipal principal) {
+            return principal.userId();
+        }
+        return null;
+    }
+
+    private boolean isAdminUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
     private String getCurrentAuthToken() {
@@ -76,6 +147,10 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public List<Payment> getPaymentsByWinnerId(Long winnerId) {
+        Long authenticatedUserId = getAuthenticatedUserId();
+        if (authenticatedUserId != null && !isAdminUser() && !authenticatedUserId.equals(winnerId)) {
+            throw new AccessDeniedException("You are only authorized to view your own payment records");
+        }
         return paymentRepository.findByWinnerId(winnerId);
     }
 

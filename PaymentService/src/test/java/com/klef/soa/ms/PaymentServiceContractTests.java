@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.klef.soa.ms.client.AuctionServiceClient;
+import com.klef.soa.ms.client.BiddingServiceClient;
+import com.klef.soa.ms.dto.BidResponse;
 import com.klef.soa.ms.entity.Payment;
 import com.klef.soa.ms.repository.PaymentRepository;
 import com.klef.soa.ms.security.JwtService;
@@ -117,6 +119,53 @@ class PaymentServiceContractTests {
             assertThat(capturedMethod.get()).isEqualTo("PUT");
             assertThat(capturedPath.get()).isEqualTo("/auction/close/300");
             assertThat(capturedAuth.get()).isEqualTo("Bearer payment-contract-jwt");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("Consumer Contract: BiddingServiceClient deserializes GET /bid/highest/{auctionId} with Authorization header")
+    void verifyHighestBidConsumerContract() throws Exception {
+        AtomicReference<String> capturedPath = new AtomicReference<>();
+        AtomicReference<String> capturedAuth = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/bid/highest/", exchange -> {
+            capturedPath.set(exchange.getRequestURI().getPath());
+            capturedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            String payload = """
+                    {
+                      "bidId": 45,
+                      "auctionId": 300,
+                      "userId": 22,
+                      "bidAmount": 2500.0,
+                      "bidTime": "2026-11-28T15:00:00",
+                      "status": "ACTIVE"
+                    }
+                    """;
+            byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+
+        try {
+            int port = server.getAddress().getPort();
+            BiddingServiceClient client = new FeignClientBuilder(applicationContext)
+                    .forType(BiddingServiceClient.class, "bidding-service")
+                    .url("http://localhost:" + port)
+                    .build();
+
+            BidResponse highest = client.getHighestBid(300L, "Bearer bid-winner-jwt");
+
+            assertThat(capturedPath.get()).isEqualTo("/bid/highest/300");
+            assertThat(capturedAuth.get()).isEqualTo("Bearer bid-winner-jwt");
+            assertThat(highest.getUserId()).isEqualTo(22L);
+            assertThat(highest.getBidAmount()).isEqualTo(2500.0);
         } finally {
             server.stop(0);
         }

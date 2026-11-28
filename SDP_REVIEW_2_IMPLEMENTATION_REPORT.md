@@ -695,10 +695,9 @@ mvn test
 | **UserService** | `mvn test` | **BUILD SUCCESS** | 22 | 0 / 0 | Unit (`JwtUtilUnitTest`, `UserServiceImplUnitTest`), Integration (11 cases incl. expired JWT 401, role-based 403, Resilience4j fallback), and Contract (`UserServiceContractTests`) pass with isolated H2 DB. |
 | **AuctionService** | `mvn test` | **BUILD SUCCESS** | 14 | 0 / 0 | Unit, Integration (validation, lifecycle, JWT/403, Feign + Resilience4j fallback), and Contract (`AuctionServiceContractTests`) verified. |
 | **BiddingService** | `mvn test` | **BUILD SUCCESS** | 12 | 0 / 0 | Unit, Integration (active auction + highest-bid validation via Feign + Resilience4j 503/fallback, JWT/403), and Contract (`BiddingServiceContractTests`) verified. |
-| **PaymentService** | `mvn test` | **BUILD SUCCESS** | 12 | 0 / 0 | Unit, Integration (payment defaults, validation, JWT/403, Resilience4j `AuctionClosingService` fallback), and Contract (`PaymentServiceContractTests`) verified. |
+| **PaymentService** | `mvn test` | **BUILD SUCCESS** | 14 | 0 / 0 | Unit, Integration (highest-bidder-only payment enforcement via `BiddingServiceClient`, outbid 403 rejection, validation, JWT/403, Resilience4j `AuctionClosingService` & `BiddingIntegrationService` fallbacks), and Contract (`PaymentServiceContractTests`) verified. |
 
-> **Total Automated Tests:** **69 tests run, 0 failures, 0 errors, 0 skipped** across all 6 modules (`python run_all_tests.py`).
-> **Live End-to-End Demo Script:** Run `python demo_e2e.py` once all 6 services are started to verify Eureka registration, Gateway routing, JWT/RBAC, bidirectional Feign calls, bidding validation, and automatic auction closing on payment.
+> **Total Automated Tests:** **71 tests run, 0 failures, 0 errors, 0 skipped** across all 6 Java/Spring Boot microservice modules (`mvn test` / `mvnw.cmd test`).
 
 ---
 

@@ -1,6 +1,7 @@
 package com.klef.soa.ms.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -60,6 +61,13 @@ public class PaymentController {
     @GetMapping("/winner/{winnerId}")
     public ResponseEntity<List<Payment>> getPaymentsByWinnerId(@PathVariable Long winnerId) {
         return ResponseEntity.ok(paymentService.getPaymentsByWinnerId(winnerId));
+    }
+
+    @Operation(summary = "Verify if authenticated user is the highest bidder eligible to pay")
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
+    @GetMapping("/verify-winner/{auctionId}")
+    public ResponseEntity<Map<String, Object>> verifyWinnerEligibility(@PathVariable Long auctionId) {
+        return ResponseEntity.ok(paymentService.verifyWinnerEligibility(auctionId));
     }
 
     @Operation(summary = "Update a payment")

@@ -77,6 +77,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Claims claims = jwtService.parseClaims(token);
             String username = claims.getSubject();
             String role = claims.get("role", String.class);
+            Object userIdObj = claims.get("userId");
+            Long userId = userIdObj instanceof Number num ? num.longValue() : null;
 
             if (username == null || username.isBlank()) {
                 sendErrorResponse(response, 401, "Invalid JWT subject", path);
@@ -89,9 +91,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
+                PaymentPrincipal principal = new PaymentPrincipal(userId, username);
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
-                                username,
+                                principal,
                                 null,
                                 Collections.singletonList(new SimpleGrantedAuthority(authority)));
 
@@ -99,7 +102,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         new WebAuthenticationDetailsSource().buildDetails(request));
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
-                log.debug("JWT validated in PaymentService for {} with role {}", username, authority);
+                log.debug("JWT validated in PaymentService for {} (userId={}) with role {}", username, userId, authority);
             }
         } catch (ExpiredJwtException ex) {
             log.warn("Expired JWT in PaymentService on {}: {}", path, ex.getMessage());
