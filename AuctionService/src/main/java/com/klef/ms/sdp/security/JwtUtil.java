@@ -1,5 +1,6 @@
 package com.klef.ms.sdp.security;
 
+import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Date;
 
@@ -24,13 +25,23 @@ public class JwtUtil
         return getClaims(token).getSubject();
     }
 
+    public Long extractUserId(String token)
+    {
+        return getClaims(token).get("userId", Long.class);
+    }
+
+    public String extractRole(String token)
+    {
+        return getClaims(token).get("role", String.class);
+    }
+
     public boolean validateToken(String token)
     {
         try
         {
-            return !getClaims(token)
-                    .getExpiration()
-                    .before(new Date());
+            Claims claims = getClaims(token);
+            return claims.getSubject() != null
+                    && !claims.getExpiration().before(new Date());
         }
         catch (Exception e)
         {
@@ -42,7 +53,7 @@ public class JwtUtil
     {
         return Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
-                .setAllowedClockSkewSeconds(30)
+                .setAllowedClockSkewSeconds(5)
                 .build()
                 .parseClaimsJws(token)
                 .getBody();
@@ -51,7 +62,7 @@ public class JwtUtil
     private Key getSigningKey()
     {
         return Keys.hmacShaKeyFor(
-                SECRET.getBytes()
+                SECRET.getBytes(StandardCharsets.UTF_8)
         );
     }
 }

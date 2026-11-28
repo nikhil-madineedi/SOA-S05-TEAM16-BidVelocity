@@ -1,5 +1,6 @@
 package com.klef.ms.sdp.security;
 
+import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Date;
 import java.util.UUID;
@@ -26,16 +27,20 @@ public class JwtUtil
 
     public String generateToken(User user) 
     {
+        return generateTokenWithExpiration(user, expiration);
+    }
+
+    public String generateTokenWithExpiration(User user, long customExpirationMs)
+    {
         String role = "ROLE_" + user.getRole().name();
+        long now = System.currentTimeMillis();
 
         return Jwts.builder()
                 .setSubject(user.getEmail())
                 .claim("userId", user.getId())
                 .claim("role", role)
-                .setIssuedAt(new Date())
-                .setExpiration(
-                        new Date(System.currentTimeMillis() + expiration)
-                )
+                .setIssuedAt(new Date(now))
+                .setExpiration(new Date(now + customExpirationMs))
                 .setId(UUID.randomUUID().toString())
                 .signWith(
                         getSigningKey(),
@@ -55,17 +60,24 @@ public class JwtUtil
                 .get("userId", Long.class);
     }
 
+    public String extractRole(String token)
+    {
+        return getClaims(token)
+                .get("role", String.class);
+    }
+
     public boolean validateToken(
             String token,
             UserDetails userDetails) 
     {
         String username = extractUsername(token);
 
-        return username.equals(userDetails.getUsername())
+        return username != null
+                && username.equals(userDetails.getUsername())
                 && !isTokenExpired(token);
     }
 
-    private boolean isTokenExpired(String token) 
+    public boolean isTokenExpired(String token) 
     {
         return getClaims(token)
                 .getExpiration()
@@ -81,7 +93,7 @@ public class JwtUtil
     {
         return Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
-                .setAllowedClockSkewSeconds(30)
+                .setAllowedClockSkewSeconds(5)
                 .build()
                 .parseClaimsJws(token)
                 .getBody();
@@ -90,7 +102,7 @@ public class JwtUtil
     private Key getSigningKey() 
     {
         return Keys.hmacShaKeyFor(
-                SECRET.getBytes()
+                SECRET.getBytes(StandardCharsets.UTF_8)
         );
     }
 }

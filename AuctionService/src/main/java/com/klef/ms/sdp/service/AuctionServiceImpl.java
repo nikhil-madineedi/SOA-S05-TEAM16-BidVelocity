@@ -17,9 +17,11 @@ import com.klef.ms.sdp.repository.AuctionRepository;
 
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuctionServiceImpl implements AuctionService 
 {
     private final AuctionRepository repository;
@@ -28,6 +30,8 @@ public class AuctionServiceImpl implements AuctionService
     @Override
     public AuctionResponse saveAuction(AuctionRequest request) 
     {
+        validateAuctionWindow(request);
+
         Auction auction = Auction.builder()
                 .itemName(request.getItemName())
                 .description(request.getDescription())
@@ -68,6 +72,8 @@ public class AuctionServiceImpl implements AuctionService
             Long id,
             AuctionRequest request) 
     {
+        validateAuctionWindow(request);
+
         Auction auction = repository.findById(id)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
@@ -104,11 +110,24 @@ public class AuctionServiceImpl implements AuctionService
                         new ResourceNotFoundException(
                                 "Auction not found with id : " + id));
 
+        if (auction.getStatus() == AuctionStatus.CLOSED) {
+            throw new IllegalStateException("Closed auction cannot be restarted");
+        }
+
         auction.setStatus(AuctionStatus.ACTIVE);
 
         Auction updatedAuction = repository.save(auction);
 
         return mapToResponse(updatedAuction);
+    }
+
+    private void validateAuctionWindow(AuctionRequest request)
+    {
+        if (request.getStartTime() != null && request.getEndTime() != null
+                && !request.getEndTime().isAfter(request.getStartTime()))
+        {
+            throw new IllegalArgumentException("End time must be after start time");
+        }
     }
 
     @Override

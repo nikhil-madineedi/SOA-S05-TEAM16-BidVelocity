@@ -8,8 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import com.klef.soa.ms.client.AuctionServiceClient;
 import com.klef.soa.ms.entity.Payment;
+import com.klef.soa.ms.exception.ResourceNotFoundException;
 import com.klef.soa.ms.repository.PaymentRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
-    private final AuctionServiceClient auctionServiceClient;
+    private final AuctionClosingService auctionClosingService;
 
     @Override
     public Payment addPayment(Payment payment) {
@@ -41,16 +41,10 @@ public class PaymentServiceImpl implements PaymentService {
 
         Payment savedPayment = paymentRepository.save(payment);
 
-        // When payment is SUCCESS and auctionId is provided, automatically close the auction
+        // When payment is SUCCESS and auctionId is provided, automatically close the auction via Resilience4j-protected service
         if ("SUCCESS".equalsIgnoreCase(savedPayment.getPaymentStatus()) && savedPayment.getAuctionId() != null) {
-            try {
-                String token = getCurrentAuthToken();
-                auctionServiceClient.closeAuction(savedPayment.getAuctionId(), token);
-                log.info("Auction {} was successfully closed after payment completion.", savedPayment.getAuctionId());
-            } catch (Exception e) {
-                log.warn("Notice: Payment {} was saved, but could not close auction {} automatically: {}",
-                        savedPayment.getPaymentId(), savedPayment.getAuctionId(), e.getMessage());
-            }
+            String token = getCurrentAuthToken();
+            auctionClosingService.closeAuctionSafely(savedPayment.getAuctionId(), token);
         }
 
         return savedPayment;
@@ -67,7 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     public Payment getPaymentById(Long paymentId) {
         return paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new RuntimeException("Payment not found with ID: " + paymentId));
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found with ID: " + paymentId));
     }
 
     @Override

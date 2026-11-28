@@ -2,9 +2,9 @@ package com.klef.ms.sdp.controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -46,6 +46,7 @@ public class AuctionController
         return "Test API Call";
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @PostMapping("/add")
     public ResponseEntity<AuctionResponse> saveAuction(
             @Valid @RequestBody AuctionRequest request) 
@@ -55,6 +56,7 @@ public class AuctionController
                 HttpStatus.CREATED);
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @GetMapping("/displayall")
     public ResponseEntity<List<AuctionResponse>> getAllAuctions() 
     {
@@ -62,6 +64,7 @@ public class AuctionController
                 service.getAllAuctions());
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @GetMapping("/display/{id}")
     public ResponseEntity<AuctionResponse> getAuctionById(
             @PathVariable Long id) 
@@ -70,6 +73,7 @@ public class AuctionController
                 service.getAuctionById(id));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @GetMapping({"/display-with-creator/{id}", "/{id}/details-with-creator"})
     public ResponseEntity<AuctionWithCreatorResponse> getAuctionWithCreator(
             @PathVariable Long id,
@@ -79,6 +83,7 @@ public class AuctionController
                 service.getAuctionWithCreator(id, authHeader));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @GetMapping("/creator/{userId}")
     public ResponseEntity<List<AuctionResponse>> getAuctionsByCreator(
             @PathVariable Long userId) 
@@ -87,6 +92,7 @@ public class AuctionController
                 service.getAuctionsByCreator(userId));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @PutMapping("/update/{id}")
     public ResponseEntity<AuctionResponse> updateAuction(
             @PathVariable Long id,
@@ -96,6 +102,7 @@ public class AuctionController
                 service.updateAuction(id, request));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<String> deleteAuction(
             @PathVariable Long id) 
@@ -106,6 +113,7 @@ public class AuctionController
                 "Auction deleted successfully.");
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @PutMapping("/start/{id}")
     public ResponseEntity<AuctionResponse> startAuction(
             @PathVariable Long id) 
@@ -114,6 +122,7 @@ public class AuctionController
                 service.startAuction(id));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN','CUSTOMER')")
     @PutMapping("/close/{id}")
     public ResponseEntity<AuctionResponse> closeAuction(
             @PathVariable Long id) 

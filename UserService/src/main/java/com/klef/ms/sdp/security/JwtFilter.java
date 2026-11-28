@@ -12,12 +12,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.klef.ms.sdp.service.UserService;
 
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 
 @Component
+@Slf4j
 public class JwtFilter extends OncePerRequestFilter 
 {
     @Autowired
@@ -64,43 +68,31 @@ public class JwtFilter extends OncePerRequestFilter
 
         String header = request.getHeader("Authorization");
 
-        System.out.println("Authorization Header = " + header);
-
         if (header == null || !header.startsWith("Bearer ")) 
         {
             sendErrorResponse(
                     response,
                     401,
-                    "Authorization header is missing or invalid"
+                    "Authorization header is missing or invalid",
+                    path
             );
-
             return;
         }
 
         String token = header.substring(7).trim();
+        if (token.isEmpty()) {
+            sendErrorResponse(response, 401, "Bearer token is empty", path);
+            return;
+        }
 
         try {
-
             String username = jwtUtil.extractUsername(token);
 
-            System.out.println(
-                    "Username from JWT = " + username
-            );
+            if (SecurityContextHolder.getContext().getAuthentication() == null) {
+                UserDetails userDetails = service.loadUserByUsername(username);
 
-            if (SecurityContextHolder
-                    .getContext()
-                    .getAuthentication() == null) {
-
-                UserDetails userDetails =
-                        service.loadUserByUsername(username);
-
-                if (userDetails != null
-                        && jwtUtil.validateToken(
-                                token,
-                                userDetails)) {
-
-                    UsernamePasswordAuthenticationToken
-                            authToken =
+                if (userDetails != null && jwtUtil.validateToken(token, userDetails)) {
+                    UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(
                                     userDetails,
                                     null,
@@ -108,38 +100,27 @@ public class JwtFilter extends OncePerRequestFilter
                             );
 
                     authToken.setDetails(
-                            new WebAuthenticationDetailsSource()
-                                    .buildDetails(request)
+                            new WebAuthenticationDetailsSource().buildDetails(request)
                     );
 
-                    SecurityContextHolder
-                            .getContext()
-                            .setAuthentication(authToken);
-
-                    System.out.println(
-                            "JWT validation successful"
-                    );
-
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                    log.debug("JWT validation successful for user: {}", username);
                 } else {
-
-                    sendErrorResponse(
-                            response,
-                            401,
-                            "Invalid or expired token"
-                    );
-
+                    sendErrorResponse(response, 401, "Invalid or expired token", path);
                     return;
                 }
             }
-
+        } catch (ExpiredJwtException e) {
+            log.warn("Expired JWT token on path {}: {}", path, e.getMessage());
+            sendErrorResponse(response, 401, "JWT token has expired", path);
+            return;
+        } catch (JwtException | IllegalArgumentException e) {
+            log.warn("Invalid JWT token on path {}: {}", path, e.getMessage());
+            sendErrorResponse(response, 401, "Invalid JWT token", path);
+            return;
         } catch (Exception e) {
-
-            sendErrorResponse(
-                    response,
-                    401,
-                    "Invalid token"
-            );
-
+            log.warn("Authentication failed on path {}: {}", path, e.getMessage());
+            sendErrorResponse(response, 401, "Invalid token", path);
             return;
         }
 
@@ -149,17 +130,21 @@ public class JwtFilter extends OncePerRequestFilter
     private void sendErrorResponse(
             HttpServletResponse response,
             int status,
-            String message)
+            String message,
+            String path)
             throws IOException {
 
         response.setStatus(status);
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
 
+        String safeMessage = message.replace("\"", "\\\"");
+        String safePath = path != null ? path.replace("\"", "\\\"") : "";
         String jsonResponse =
-                "{\"error\":\"Unauthorized\",\"message\":\""
-                + message
-                + "\"}";
+                "{\"status\":" + status
+                + ",\"error\":\"Unauthorized\""
+                + ",\"message\":\"" + safeMessage + "\""
+                + ",\"path\":\"" + safePath + "\"}";
 
         response.getWriter().write(jsonResponse);
     }

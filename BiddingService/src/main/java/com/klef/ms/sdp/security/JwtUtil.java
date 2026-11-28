@@ -2,7 +2,6 @@ package com.klef.ms.sdp.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -23,16 +22,27 @@ public class JwtUtil
 
     public Long extractUserId(String token)
     {
-        return extractClaims(token)
-                .get("userId", Long.class);
+        return extractClaims(token).get("userId", Long.class);
+    }
+
+    public String extractUsername(String token)
+    {
+        return extractClaims(token).getSubject();
+    }
+
+    public String extractRole(String token)
+    {
+        return extractClaims(token).get("role", String.class);
     }
 
     public boolean validateToken(String token)
     {
         try
         {
-            extractClaims(token);
-            return true;
+            Claims claims = extractClaims(token);
+            return claims.getSubject() != null
+                    && claims.getExpiration() != null
+                    && !claims.getExpiration().before(new Date());
         }
         catch (Exception e)
         {
@@ -40,11 +50,11 @@ public class JwtUtil
         }
     }
 
-    private Claims extractClaims(String token)
+    public Claims extractClaims(String token)
     {
         return Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
-                .setAllowedClockSkewSeconds(30)
+                .setAllowedClockSkewSeconds(5)
                 .build()
                 .parseClaimsJws(token)
                 .getBody();

@@ -44,12 +44,14 @@ public class UserServiceImpl implements UserService {
             throw new IllegalArgumentException("Contact number already registered");
         }
 
+        Role role = request.getRole() != null ? request.getRole() : Role.CUSTOMER;
+
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .contact(request.getContact())
-                .role(request.getRole())
+                .role(role)
                 .build();
 
         User savedUser = repository.save(user);

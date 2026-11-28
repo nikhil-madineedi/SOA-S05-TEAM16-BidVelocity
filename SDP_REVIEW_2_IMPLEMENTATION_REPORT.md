@@ -690,12 +690,15 @@ mvn test
 
 | Module | Command Executed | Build Status | Tests Run | Failures / Errors | Verification Notes |
 |---|---|---|---|---|---|
-| **EurekaServer** | `mvn test` | **BUILD SUCCESS** | 1 | 0 / 0 | Eureka context loads cleanly. |
-| **APIGateway** | `mvn test` | **BUILD SUCCESS** | 1 | 0 / 0 | Gateway WebMVC context and LoadBalancer bean verified. |
-| **UserService** | `mvn test` | **BUILD SUCCESS** | 9 | 0 / 0 | All 8 integration test cases + 1 context test pass with 100% success using isolated in-memory H2 DB. |
-| **AuctionService** | `mvn test` | **BUILD SUCCESS** | 1 | 0 / 0 | Feign client to `user-service`, Resilience4j circuit breaker, and JPA mapping verified. |
-| **BiddingService** | `mvn test` | **BUILD SUCCESS** | 1 | 0 / 0 | Entity refactoring and constructor injection verified. |
-| **PaymentService** | `mvn test` | **BUILD SUCCESS** | 0 | 0 / 0 | Clean compilation and packaging verified. |
+| **EurekaServer** | `mvn test` | **BUILD SUCCESS** | 3 | 0 / 0 | Context, `PeerAwareInstanceRegistry`, `/eureka/apps`, and dashboard verified. |
+| **APIGateway** | `mvn test` | **BUILD SUCCESS** | 6 | 0 / 0 | Load balancing across multiple instances, JWT edge validation (401), header forwarding, and 503 downstream error handling verified. |
+| **UserService** | `mvn test` | **BUILD SUCCESS** | 22 | 0 / 0 | Unit (`JwtUtilUnitTest`, `UserServiceImplUnitTest`), Integration (11 cases incl. expired JWT 401, role-based 403, Resilience4j fallback), and Contract (`UserServiceContractTests`) pass with isolated H2 DB. |
+| **AuctionService** | `mvn test` | **BUILD SUCCESS** | 14 | 0 / 0 | Unit, Integration (validation, lifecycle, JWT/403, Feign + Resilience4j fallback), and Contract (`AuctionServiceContractTests`) verified. |
+| **BiddingService** | `mvn test` | **BUILD SUCCESS** | 12 | 0 / 0 | Unit, Integration (active auction + highest-bid validation via Feign + Resilience4j 503/fallback, JWT/403), and Contract (`BiddingServiceContractTests`) verified. |
+| **PaymentService** | `mvn test` | **BUILD SUCCESS** | 12 | 0 / 0 | Unit, Integration (payment defaults, validation, JWT/403, Resilience4j `AuctionClosingService` fallback), and Contract (`PaymentServiceContractTests`) verified. |
+
+> **Total Automated Tests:** **69 tests run, 0 failures, 0 errors, 0 skipped** across all 6 modules (`python run_all_tests.py`).
+> **Live End-to-End Demo Script:** Run `python demo_e2e.py` once all 6 services are started to verify Eureka registration, Gateway routing, JWT/RBAC, bidirectional Feign calls, bidding validation, and automatic auction closing on payment.
 
 ---
 
